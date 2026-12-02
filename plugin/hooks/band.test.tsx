@@ -4,6 +4,8 @@
 // never picks it up.
 import { expect, mock, test } from 'claude-code/testing'
 
+import { bandRows } from './band'
+import type { BandInput, Item } from './band'
 import { MIN, WROTE_1H, band, host, reply, rowsOn, step, textOf } from './fixtures'
 
 test('the timer counts from the moment the request went out, then turns amber, red and expired', async ($, on) => {
@@ -103,7 +105,7 @@ test('every surface draws the reading and the button', async ($, on) => {
   }
 })
 
-test('/wash takes two presses, then runs the real /wash', async ($, on) => {
+test('/wash opens the wash form; its own Wash now button runs the real /wash', async ($, on) => {
   host(on)
   const clock = mock.clock(on)
   const runs: string[] = []
@@ -112,13 +114,16 @@ test('/wash takes two presses, then runs the real /wash', async ($, on) => {
     return { text: '' }
   })
   on('turn.complete', () => ({ text: '' }))
+  on('prompt.submit', (_, e) => ({ text: e.text }))
   await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
   const ui = await $.ui.mount({ ...band(), surface: 'terminal' })
   await ui.press({ key: 'wash' })
   await clock.advance(100)
   expect(runs).toEqual([])
-  expect((await ui.find({ type: 'Text', text: /press \/wash again/ })) !== undefined).toBe(true)
-  await ui.press({ key: 'wash' })
+  expect(await textOf(ui)).toMatch(/Claude writes a brief of this session.*How detailed.*Must keep.*Anything else/s)
+  // Nothing closes the form while you read it.
+  await clock.advance(5 * MIN)
+  await ui.press({ key: 'wash-now' })
   await clock.advance(100)
   expect(runs).toEqual(['wash mid'])
   expect(await textOf(ui)).toMatch(/writing a mid brief/)
@@ -126,11 +131,63 @@ test('/wash takes two presses, then runs the real /wash', async ($, on) => {
   await $.turn.complete({ turnId: 't', answer: '# Carwash brief', durationMs: 4000, isAborted: false, reason: 'answer' })
   await clock.advance(500)
   expect(await textOf(ui)).toMatch(/to compress & save context/)
-  // A first press left alone disarms itself after a minute.
+  // Cancel closes it, and so does a message you send.
   await ui.press({ key: 'wash' })
-  await clock.advance(61_000)
-  expect((await ui.find({ type: 'Text', text: /press \/wash again/ })) === undefined).toBe(true)
+  await ui.press({ key: 'cancel' })
+  expect((await ui.find({ key: 'wash-now' })) === undefined).toBe(true)
+  await ui.press({ key: 'wash' })
+  await $.prompt.submit({ text: 'never mind, fix the test', wait: false, origin: { kind: 'composer' } })
+  expect((await ui.find({ key: 'wash-now' })) === undefined).toBe(true)
+  expect(runs).toEqual(['wash mid'])
   await ui.unmount()
+})
+
+// A row as the terminal draws it: a Button as "[ label ]", a plain one as its
+// label, a text field as its words.
+const drawn = (line: Item[]) =>
+  line.map((i) => ('button' in i ? (i.plain ? i.label : `[ ${i.label} ]`) : 'field' in i ? `{${i.value || i.placeholder}}` : 'spacer' in i ? '' : i.text)).join('')
+const buttonsOf = (line: Item[]) => line.flatMap((i) => ('button' in i ? [i.button] : []))
+const AT_42: BandInput = {
+  context: { tokens: 84_000, window: 200_000, percent: 42 },
+  timer: { kind: 'none' },
+  wash: { kind: 'compose', level: 'mid', keep: ['errors'], note: '' },
+  surface: 'terminal',
+  isFullscreen: true,
+  columns: 75,
+  maxRows: 30,
+}
+
+test('the wash form reads top to bottom: what it does, the choices, then its buttons last', () => {
+  const lines = bandRows(AT_42).lines.map(drawn)
+  expect(lines).toEqual([
+    'Claude writes a brief of this session, to start a fresh one from',
+    '',
+    'How detailed   ○ Light ~840  ● Mid ~2.5k  ○ Detailed ~8.4k  tokens',
+    '               goal, state, next step + decisions, constraints, pitfalls',
+    'Must keep      ☑ exact errors  ☐ commands  ☐ file paths  ☐ open questions',
+    'Anything else  {type here, e.g. "the API shape we agreed on"}',
+    '',
+    '[ Wash now ]  [ Cancel ]  writes the brief; nothing is cleared yet',
+  ])
+})
+
+test('the wash form keeps its buttons in view in a short or narrow window', () => {
+  for (const [columns, maxRows] of [
+    [75, 6],
+    [75, 5],
+    [40, 30],
+    // Narrow, each label takes a row of its own: 12 rows is the least that
+    // fits it all. Below that the rows scroll.
+    [40, 12],
+  ] as const) {
+    const lines = bandRows({ ...AT_42, columns, maxRows }).lines
+    expect(lines.length + 1 <= maxRows).toBe(true)
+    expect(buttonsOf(lines[lines.length - 1] as Item[])).toEqual(['wash-now', 'cancel'])
+    for (const line of lines) expect(drawn(line).length <= columns).toBe(true)
+    // Every choice is still there.
+    const all = lines.flatMap(buttonsOf)
+    for (const key of ['level-light', 'level-mid', 'level-detailed', 'keep-errors', 'keep-commands', 'keep-paths', 'keep-questions']) expect(all.includes(key)).toBe(true)
+  }
 })
 
 test('a narrow window keeps the reading and the button', async ($, on) => {

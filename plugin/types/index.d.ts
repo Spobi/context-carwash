@@ -54,7 +54,9 @@ export type CarwashBrief = {
 // Where a wash stands in this session.
 export type CarwashWash =
   | { kind: 'idle' }
-  | { kind: 'compose'; level: CarwashLevel; keep: string[] }
+  // The wash form: how detailed, what it must keep, and anything else in your
+  // own words.
+  | { kind: 'compose'; level: CarwashLevel; keep: string[]; note: string }
   | { kind: 'washing'; level: string; autoAt?: number }
   | { kind: 'review'; brief: CarwashBrief; open: string[]; autoAt?: number }
   | { kind: 'waiting'; brief: CarwashBrief; autoAt?: number }
@@ -72,11 +74,11 @@ declare module 'claude-code' {
       // What the timer reads now ("42m", "0:42", "expired"), so the rows redraw
       // only when it changes.
       label: string
-      // Where a wash stands: picking a level, writing, a brief to review.
+      // Where a wash stands: the wash form, writing, a brief to review.
       wash: Shaped<CarwashWash>
       // npm Carwash answers `carwash bridge`, so the rows can follow a wash.
       hasBridge: boolean
-      // The level picked last time, offered first next time.
+      // How detailed the last brief was, offered first next time.
       lastLevel: CarwashLevel
       // When the last wash turn ended, so the line closing it can say "Washed".
       washEndedAt: number

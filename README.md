@@ -92,7 +92,7 @@ claude plugin marketplace add Spobi/context-carwash && claude plugin install car
 In the desktop app: **+** → **Plugins** → **Add marketplace** `Spobi/context-carwash` → **Add plugin**. `npx context-carwash install` offers it too.
 
 - **The timer counts down live,** in seconds in the last minute, timed from the moment each request goes out. The numbers flip when they change, and nothing moves while Claude is working or you're typing.
-- **`/wash` takes two presses.** The first lets you pick the level and what to keep, the second writes the brief. Then the brief opens in full with a `Clear & start fresh` button above it, or keep it for `Later`.
+- **`/wash` opens a short form:** how detailed the brief should be (each choice shows its size), boxes to tick for what it must keep, a line for anything else, then `Wash now` and `Cancel` at the bottom. Nothing is spent until you press `Wash now`. Then the brief opens in full, with `Clear & start fresh` above it and again below it, or keep it for `Later`.
 - **`More`** shows what fills the context, when the cache stays warm until, and what your next message costs warm and once it expires.
 - **`/carwash`** opens a panel with your totals and the settings: how much motion, how cost is shown, when to warn. There's an alert before the cache expires and an auto-wash for when you're away. Both are off unless you turn them on, and auto-wash never clears.
 - `Click →` shows wherever a click works. In Claude Code's default terminal view clicks don't reach the rows, so press ctrl+x tab, then `w`.

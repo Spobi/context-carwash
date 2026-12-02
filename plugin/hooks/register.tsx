@@ -33,7 +33,7 @@ const contextAtom = atom({ plugin: 'carwash', key: 'context' } as const, null, {
 const expiredAtom = atom({ plugin: 'carwash', key: 'isExpired' } as const, false)
 const labelAtom = atom({ plugin: 'carwash', key: 'label' } as const, '')
 const IDLE: CarwashWash = { kind: 'idle' }
-const washAtom = atom({ plugin: 'carwash', key: 'wash' } as const, IDLE, { shape: 'wash-1' })
+const washAtom = atom({ plugin: 'carwash', key: 'wash' } as const, IDLE, { shape: 'wash-2' })
 const bridgeAtom = atom({ plugin: 'carwash', key: 'hasBridge' } as const, false)
 const levelAtom = atom({ plugin: 'carwash', key: 'lastLevel' } as const, 'mid')
 const washEndedAtom = atom({ plugin: 'carwash', key: 'washEndedAt' } as const, 0)
@@ -58,7 +58,6 @@ const settingsAtom = atom({ plugin: 'carwash', key: 'settings' } as const, DEFAU
 // Module variables hold only timers and what a reload can work out again.
 let tick: Timer | undefined
 let heartbeat: Timer | undefined
-let disarm: Timer | undefined
 let previewing: Timer | undefined
 // Whether the rows were on screen at their last draw (not collapsed).
 let isShown = false
@@ -242,36 +241,38 @@ async function syncWash($: $) {
   if (JSON.stringify(next) !== JSON.stringify(now)) await update($, washAtom, () => next)
 }
 
-// /wash takes two presses, so a stray key or click never starts one. The
-// first opens the level and keep choices; the second runs the same /wash as
-// typing it, which Carwash's own hooks answer.
-async function pressWash($: $) {
-  disarm?.cancel()
-  disarm = undefined
+// /wash opens the wash form; its own Wash now button runs the same /wash as
+// typing it, which Carwash's own hooks answer. So a stray key or click never
+// spends tokens, and no button does two jobs. The form stays until Wash now,
+// Cancel, or a message you send.
+async function openForm($: $) {
   const wash = await read($, washAtom)
-  if (wash.kind !== 'compose') {
-    const level = await read($, levelAtom)
-    await update($, washAtom, (): CarwashWash => ({ kind: 'compose', level, keep: [] }))
-    disarm = $.clock.after(60_000, () => void cancelWash($))
-    return
-  }
-  await update($, levelAtom, () => wash.level)
-  await update($, washAtom, (): CarwashWash => ({ kind: 'washing', level: wash.level }))
-  runLater($, 'wash', washArgs(wash.level, wash.keep))
+  if (wash.kind !== 'idle' && wash.kind !== 'arrived') return
+  const level = await read($, levelAtom)
+  await update($, washAtom, (): CarwashWash => ({ kind: 'compose', level, keep: [], note: '' }))
 }
 
-async function cancelWash($: $) {
-  disarm?.cancel()
-  disarm = undefined
+async function washNow($: $, note?: string) {
+  const wash = await read($, washAtom)
+  if (wash.kind !== 'compose') return
+  await update($, levelAtom, () => wash.level)
+  await update($, washAtom, (): CarwashWash => ({ kind: 'washing', level: wash.level }))
+  runLater($, 'wash', washArgs(wash.level, wash.keep, note ?? wash.note))
+}
+
+async function closeForm($: $) {
   const wash = await read($, washAtom)
   if (wash.kind === 'compose') await update($, washAtom, () => IDLE)
 }
 
-// Every button on the rows comes here by its key.
-async function press($: $, key: string) {
+// Every button on the rows comes here by its key, and the wash form's text
+// field with its text.
+async function press($: $, key: string, value?: string) {
   const wash = await read($, washAtom)
-  if (key === 'wash') return pressWash($)
-  if (key === 'cancel') return cancelWash($)
+  if (key === 'wash') return openForm($)
+  if (key === 'wash-now') return washNow($)
+  if (key === 'note-submit') return washNow($, value ?? '')
+  if (key === 'cancel') return closeForm($)
   if (key === 'more') return toggleMore($)
   if (key === 'consent-yes') {
     await $.store.set('autoWashConsent', true)
@@ -287,6 +288,7 @@ async function press($: $, key: string) {
     const level = key.slice('level-'.length) as CarwashLevel
     return update($, washAtom, (): CarwashWash => ({ ...wash, level }))
   }
+  if (wash.kind === 'compose' && key === 'note') return update($, washAtom, (): CarwashWash => ({ ...wash, note: value ?? '' }))
   if (wash.kind === 'compose' && key.startsWith('keep-')) {
     const id = key.slice('keep-'.length)
     const keep = wash.keep.includes(id) ? wash.keep.filter((k) => k !== id) : [...wash.keep, id]
@@ -532,6 +534,9 @@ export const register: Register = (on, options) => {
       const asked = washAsked(e.command.args ?? '')
       if ('level' in asked) await update($, washAtom, (): CarwashWash => ({ kind: 'washing', level: asked.level }))
       else $.clock.after(600, () => void syncWash($))
+    } else if (!('drop' in r)) {
+      // A message sent with the wash form open: the moment has passed.
+      await closeForm($)
     }
     return r
   }).catch(($, e, next) => next(e))
@@ -643,6 +648,6 @@ export const register: Register = (on, options) => {
     const askConsent = settings.autoWash && !(await read($, consentAtom))
     const state = preview ?? { context, timer, wash: await read($, washAtom), nudge: settings.nudge, more, hasNpm, askConsent, clock: clockText }
     const motion = await motionNow($, settings.motion, e.props)
-    return drawBand($, e, state, motion, (key) => press($, key))
+    return drawBand($, e, state, motion, (key, value) => press($, key, value))
   })
 }

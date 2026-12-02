@@ -13,7 +13,7 @@ import { AMBER, FULL, FULL_AT, GREY, HINTS, NUDGES, RED, capFor, colorAt, format
 import type { Motion } from './flip'
 import type { MoreLine } from './more'
 import type { TimerNow } from './timing'
-import { KEEPS } from './wash'
+import { DETAIL, KEEPS } from './wash'
 
 type $ = EngineInterface
 type Band = RenderInput<'AbovePrompt'>
@@ -110,19 +110,24 @@ export function clickCue(surface: string, isFullscreen: boolean): string {
   return isFullscreen ? 'Click →' : ''
 }
 
-// A button on a row: its key (what a press names), its label, its hotkey, and
-// whether it is the one to press.
-export type Press = { button: string; label: string; hotkey?: string; isHot?: boolean; isDim?: boolean }
-// One thing on a row: words, a button, or the room that pushes what follows
-// to the right-hand end.
-export type Item = Run | Press | { spacer: true }
+// A button on a row: what a press names, its label, its hotkey, and whether
+// it is the one to press. A plain one is drawn as its label alone (a tick box,
+// a choice). `id` tells apart two buttons that do the same thing.
+export type Press = { button: string; label: string; hotkey?: string; isHot?: boolean; isDim?: boolean; plain?: boolean; id?: string }
+// A one-line text field: what its changes and Enter name, and its words.
+export type Field = { field: string; placeholder: string; value: string; submitLabel: string }
+// One thing on a row: words, a button, a text field, or the room that pushes
+// what follows to the right-hand end.
+export type Item = Run | Press | Field | { spacer: true }
 
 const isPress = (i: Item): i is Press => 'button' in i
+const isField = (i: Item): i is Field => 'field' in i
 const isSpacer = (i: Item): i is { spacer: true } => 'spacer' in i
 
-// The terminal draws a Button as "[ label ]": two cells each side.
-const buttonWidth = (label: string) => label.length + 4
-const itemWidth = (i: Item) => (isPress(i) ? buttonWidth(i.label) : isSpacer(i) ? 0 : [...i.text].length)
+// The terminal draws a Button as "[ label ]": two cells each side. A plain
+// one is its label.
+const pressWidth = (p: Press) => [...p.label].length + (p.plain ? 0 : 4)
+const itemWidth = (i: Item) => (isPress(i) ? pressWidth(i) : isField(i) ? [...(i.value || i.placeholder)].length + 2 : isSpacer(i) ? 0 : [...i.text].length)
 const rowWidth = (items: readonly Item[]) => items.reduce((n, i) => n + itemWidth(i), 0)
 const cut = (text: string, room: number) => ([...text].length <= room ? text : `${[...text].slice(0, Math.max(0, room - 1)).join('')}…`)
 const SP: Run = { text: ' ' }
@@ -150,6 +155,8 @@ export type BandInput = {
   surface: string
   isFullscreen: boolean
   columns: number
+  // The rows the band may take before it scrolls.
+  maxRows?: number
 }
 
 // The richest words that fit beside the buttons on a row.
@@ -160,6 +167,82 @@ function fit(before: Item[], choices: Run[][], after: Item[], columns: number): 
 }
 
 const sizeOf = (level: string | null, tokens: number | null) => [level, tokens ? `~${formatTokens(tokens)}` : null].filter(Boolean).join(' ')
+
+// The wash form's labels take this many cells, when the window has room.
+const LABEL = 15
+
+// A form row: a label, then its choices, onto as many rows as the width needs,
+// each further row lined up under the first choice. A narrow window puts the
+// label on a row of its own.
+function labelled(label: string, choices: Item[][], columns: number): Item[][] {
+  const wide = columns >= 50
+  const indent = wide ? LABEL : 2
+  const rows: Item[][] = wide ? [] : [[{ text: label, isDim: true }]]
+  let row: Item[] = wide ? [{ text: label.padEnd(LABEL), isDim: true }] : [{ text: ' '.repeat(indent) }]
+  for (const choice of choices) {
+    const hasOne = row.length > 1
+    if (hasOne && rowWidth(row) + 2 + rowWidth(choice) > columns) {
+      rows.push(row)
+      row = [{ text: ' '.repeat(indent) }]
+    }
+    if (row.length > 1) row.push({ text: '  ' })
+    row.push(...choice)
+  }
+  rows.push(row)
+  return rows
+}
+
+// The wash form, top to bottom: what a wash does, how detailed, what it must
+// keep, anything else, and last, beside the prompt, the buttons. Where the
+// rows would scroll, the blank rows go first, then the note on the choice,
+// then the heading, so the buttons always show.
+function washForm(wash: Extract<CarwashWash, { kind: 'compose' }>, context: CarwashContext | null, columns: number, room: number): Item[][] {
+  const tokens = context?.tokens ?? null
+  const picked = DETAIL.find((d) => d.level === wash.level) ?? DETAIL[1]
+  const choices: Item[][] = DETAIL.map((d) => {
+    const cap = capFor(d.level, tokens)
+    return [{ button: `level-${d.level}`, label: `${d.level === wash.level ? '●' : '○'} ${d.name}${cap ? ` ~${formatTokens(cap)}` : ''}`, plain: true }]
+  })
+  // "tokens" after the sizes, where it fits on the same row.
+  const sized = capFor('mid', tokens) !== null
+  const detail = labelled('How detailed', choices, columns)
+  if (sized && detail.length === 1 && rowWidth(detail[0] as Item[]) + 8 <= columns) (detail[0] as Item[]).push({ text: '  tokens', isDim: true })
+  const indent = columns >= 50 ? LABEL : 2
+  const holds: Item[] = [{ text: ' '.repeat(indent) }, { text: cut(picked.holds, columns - indent), isDim: true }]
+  const keeps = labelled(
+    'Must keep',
+    KEEPS.map((k) => [{ button: `keep-${k.id}`, label: `${wash.keep.includes(k.id) ? '☑' : '☐'} ${k.name}`, plain: true }]),
+    columns,
+  )
+  // The terminal draws the field as its grey words alone, so they say it's
+  // one to type in.
+  const placeholder = cut('type here, e.g. "the API shape we agreed on"', Math.max(10, columns - indent - 2))
+  const note = labelled('Anything else', [[{ field: 'note', placeholder, value: wash.note, submitLabel: 'wash now' }]], columns)
+  const actions = fit(
+    [{ button: 'wash-now', label: 'Wash now', isHot: true }, SP, SP, { button: 'cancel', label: 'Cancel', hotkey: 'x' }, SP, SP],
+    [[{ text: 'writes the brief; nothing is cleared yet', isDim: true }], [{ text: 'nothing is cleared yet', isDim: true }]],
+    [],
+    columns,
+  )
+  // Each row and how soon it goes when room is short: 0 never.
+  const heading: Item[] = [{ text: cut('Claude writes a brief of this session, to start a fresh one from', columns) }]
+  const rows: [Item[], number][] = [
+    [heading, 3],
+    [[], 1],
+    ...detail.map((r): [Item[], number] => [r, 0]),
+    [holds, 2],
+    ...keeps.map((r): [Item[], number] => [r, 0]),
+    ...note.map((r): [Item[], number] => [r, 0]),
+    [[], 1],
+    [actions, 0],
+  ]
+  let kept = rows
+  for (const rank of [1, 2, 3]) {
+    if (kept.length <= room) break
+    kept = kept.filter(([, r]) => r !== rank)
+  }
+  return kept.map(([r]) => r)
+}
 
 // Everything the rows show, as plain data, so tests can read it without a
 // surface.
@@ -176,15 +259,9 @@ export function bandRows(input: BandInput): Rows {
     // No npm Carwash: there is no /wash to run yet.
     lines.push(fit([...cue, { button: 'setup', label: 'set up /wash', hotkey: 'w' }, SP], [[{ text: 'copies the one install command', isDim: true }]], more, columns))
   } else if (wash.kind === 'compose') {
-    const cap = capFor(wash.level, context?.tokens ?? null)
-    lines.push(fit([...cue, washButton(true), SP], [[{ text: 'pick what to keep, then press /wash again' }], [{ text: 'press /wash again' }]], [SP, { button: 'cancel', label: 'cancel', hotkey: 'x', isDim: true }], columns))
-    const levels: Item[] = [{ text: 'level   ', isDim: true }]
-    for (const level of ['light', 'mid', 'detailed'] as const) levels.push({ button: `level-${level}`, label: level, isHot: wash.level === level }, SP)
-    if (cap) levels.push(SP, { text: `up to ~${formatTokens(cap)} tokens`, isDim: true })
-    lines.push(levels)
-    const keeps: Item[] = [{ text: 'keep    ', isDim: true }]
-    for (const k of KEEPS) keeps.push({ button: `keep-${k.id}`, label: k.name, isHot: wash.keep.includes(k.id) }, SP)
-    lines.push(keeps)
+    // Under row 1, less any rows asking about auto-wash, which go first.
+    const room = (input.maxRows ?? Number.POSITIVE_INFINITY) - 1 - (input.askConsent ? 3 : 0)
+    lines.push(...washForm(wash, context, columns, room))
   } else if (wash.kind === 'washing') {
     const cap = capFor(wash.level, context?.tokens ?? null)
     const words: Run[][] = [
@@ -197,16 +274,19 @@ export function bandRows(input: BandInput): Rows {
     const size = sizeOf(b.level, b.tokens)
     const auto: Item[] = wash.autoAt && input.clock ? [{ text: `auto-washed at ${input.clock(wash.autoAt)} · `, isDim: true }] : []
     lines.push(fit([...auto, { text: 'Brief ready ✓ ', color: hex(colorAt(0)) }], [[{ text: `${size} · ${b.title}` }], [{ text: size }]], [], columns))
-    // The buttons come first, so they stay in view however long the brief is.
-    lines.push([
-      { button: 'clear', label: 'Clear & start fresh', hotkey: 'c', isHot: true },
-      SP,
-      { button: 'later', label: 'Later', hotkey: 'l' },
-      SP,
-      { button: 'copy', label: 'Copy' },
-      SP,
-      { button: 'discard', label: 'Discard', isDim: true },
-    ])
+    // The buttons come before the brief, so they show however long it is, and
+    // again after it, for whoever reads to the end. The hotkeys are on the
+    // first set.
+    const buttons = (isEnd: boolean): Item[] => {
+      const at = (button: string, label: string, hotkey: string | null, rest: Partial<Press> = {}): Press => ({
+        button,
+        label,
+        ...(isEnd ? { id: `${button}-end` } : hotkey ? { hotkey } : {}),
+        ...rest,
+      })
+      return [at('clear', 'Clear & start fresh', 'c', { isHot: true }), SP, at('later', 'Later', 'l'), SP, at('copy', 'Copy', null), SP, at('discard', 'Discard', null, { isDim: true })]
+    }
+    lines.push(buttons(false))
     lines.push([{ text: cut('Below is what the fresh session starts with. The old session stays in /resume.', columns), isDim: true }])
     // The brief itself, open. A section's name folds it away.
     for (const section of b.sections) {
@@ -215,6 +295,7 @@ export function bandRows(input: BandInput): Rows {
       lines.push([{ button: `section-${section.name}`, label: `${isOpen ? '-' : '+'} ${section.name}`, isDim: !isOpen }, ...(isOpen ? [] : [SP, { text: count, isDim: true }])])
       if (isOpen) for (const line of section.lines) lines.push([{ text: `    ${cut(line, columns - 4)}` }])
     }
+    lines.push(buttons(true))
   } else if (wash.kind === 'waiting') {
     const b = wash.brief
     const size = sizeOf(b.level, b.tokens)
@@ -245,11 +326,15 @@ export function bandRows(input: BandInput): Rows {
     lines.push(fit([...(keepCue ? cue : []), washButton(isHot), SP], choices, more, columns))
   }
 
-  // Turning auto-wash on asks once, in plain words, before it ever runs.
+  // Turning auto-wash on asks once, in plain words, before it ever runs. Above
+  // the wash form, whose buttons stay last.
   if (input.askConsent) {
-    lines.push([{ text: cut('Auto-wash is on: when you have been away 10+ minutes and the cache has 3 minutes left,', columns), isDim: true }])
-    lines.push([{ text: cut('Carwash runs /wash for you. It never clears, and runs once per pause.', columns), isDim: true }])
-    lines.push([{ button: 'consent-yes', label: 'keep it on' }, SP, { button: 'consent-no', label: 'turn off' }])
+    const consent: Item[][] = [
+      [{ text: cut('Auto-wash is on: when you have been away 10+ minutes and the cache has 3 minutes left,', columns), isDim: true }],
+      [{ text: cut('Carwash runs /wash for you. It never clears, and runs once per pause.', columns), isDim: true }],
+      [{ button: 'consent-yes', label: 'keep it on' }, SP, { button: 'consent-no', label: 'turn off' }],
+    ]
+    lines.splice(wash.kind === 'compose' ? 0 : lines.length, 0, ...consent)
   }
 
   // Each More row is cut to the width here, so it never wraps.
@@ -262,25 +347,42 @@ export function bandRows(input: BandInput): Rows {
 // What the rows draw from, read from $.state by the render hook.
 export type BandState = Omit<BandInput, 'surface' | 'isFullscreen' | 'columns'>
 
-export function drawBand($: $, e: Band, state: BandState, motion: Motion, onPress: (key: string) => unknown) {
-  const rows = bandRows({ ...state, surface: e.surface, isFullscreen: e.viewport?.isFullscreen === true, columns: e.props.bodyColumns })
+// A press names its button. A text field names itself on each change, with
+// the text, and `<name>-submit` on Enter.
+export type OnPress = (key: string, value?: string) => unknown
+
+export function drawBand($: $, e: Band, state: BandState, motion: Motion, onPress: OnPress) {
+  const rows = bandRows({ ...state, surface: e.surface, isFullscreen: e.viewport?.isFullscreen === true, columns: e.props.bodyColumns, maxRows: e.props.maxRows })
   // The terminal and the desktop app animate the numbers and the bar.
   // VS Code and phones draw the same words still, with no hotkeys.
   const isLively = e.surface === 'terminal' || e.surface === 'desktop'
 
   if (isLively) {
-    const { Box, Text, Button, Client } = $.ui.resolve(e)
+    const { Box, Text, Button, Input, Client } = $.ui.resolve(e)
     const item = (i: Item) => {
       if (isSpacer(i)) return <Box flexGrow={1} />
       if (isPress(i)) {
         return (
           <Button
-            key={i.button}
+            key={i.id ?? i.button}
             label={i.label}
             onPress={() => onPress(i.button)}
             {...(i.hotkey ? { hotkey: i.hotkey } : {})}
             {...(i.isHot ? { variant: 'primary' as const } : {})}
             {...(i.isDim ? { dimColor: true } : {})}
+            {...(i.plain ? { plain: true as const } : {})}
+          />
+        )
+      }
+      if (isField(i)) {
+        return (
+          <Input
+            key={i.field}
+            placeholder={i.placeholder}
+            value={i.value}
+            submitLabel={i.submitLabel}
+            onInput={(v) => onPress(i.field, v)}
+            onSubmit={(v) => onPress(`${i.field}-submit`, v)}
           />
         )
       }
@@ -301,16 +403,40 @@ export function drawBand($: $, e: Band, state: BandState, motion: Motion, onPres
       <Box flexDirection="column">
         <Box>{rows.reading.map(item)}</Box>
         {rows.lines.map((line) => (
-          <Box>{line.map(item)}</Box>
+          // An empty Box takes no height: a blank row is a space.
+          <Box>{line.length ? line.map(item) : <Text> </Text>}</Box>
         ))}
       </Box>
     )
   }
 
-  const { Box, Text, Button } = $.ui.resolve(e)
+  const { Box, Text, Button, Input } = $.ui.resolve(e)
   const item = (i: Item) => {
     if (isSpacer(i)) return <Text> </Text>
-    if (isPress(i)) return <Button key={i.button} label={i.label} onPress={() => onPress(i.button)} {...(i.isDim ? { dimColor: true } : {})} />
+    if (isPress(i)) {
+      return (
+        <Button
+          key={i.id ?? i.button}
+          label={i.label}
+          onPress={() => onPress(i.button)}
+          {...(i.isHot ? { variant: 'primary' as const } : {})}
+          {...(i.isDim ? { dimColor: true } : {})}
+          {...(i.plain ? { plain: true as const } : {})}
+        />
+      )
+    }
+    if (isField(i)) {
+      return (
+        <Input
+          key={i.field}
+          placeholder={i.placeholder}
+          value={i.value}
+          submitLabel={i.submitLabel}
+          onInput={(v) => onPress(i.field, v)}
+          onSubmit={(v) => onPress(`${i.field}-submit`, v)}
+        />
+      )
+    }
     const runs = i.bar ? barRuns(i.bar) : [i]
     return runs.map((r) => (
       <Text color={r.color} dimColor={r.isDim === true}>
@@ -322,7 +448,7 @@ export function drawBand($: $, e: Band, state: BandState, motion: Motion, onPres
     <Box flexDirection="column">
       <Box>{rows.reading.flatMap(item)}</Box>
       {rows.lines.map((line) => (
-        <Box>{line.flatMap(item)}</Box>
+        <Box>{line.length ? line.flatMap(item) : <Text> </Text>}</Box>
       ))}
     </Box>
   )

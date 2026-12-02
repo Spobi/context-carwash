@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+- Plugin: a clearer wash form. `/wash` opens it, and it reads top to bottom: what a wash does, how detailed the brief should be (each choice with its size, and a line on what the one picked keeps), boxes to tick for what it must keep, a line for anything else in your own words, and last, beside the prompt, `Wash now` and `Cancel`. No more pressing `/wash` a second time, and the form stays open until you wash, cancel or send a message.
+- Plugin: the brief's buttons (`Clear & start fresh`, `Later`, `Copy`, `Discard`) are above the brief and again below it.
+- Plugin: the auto-wash setting is now "Auto-wash: how detailed", and says what each choice keeps.
+
 ## 0.3.0
 
 - The Carwash plugin for Claude Code (optional). Two rows above the prompt in the look of the status line: `Current Context ~84k  42%  [bar]  Cache Expiration 42m`, then `[ /wash ]` and what it does, with `More`. It works in the terminal, the desktop app and VS Code. The timer counts down live, in seconds in the last minute, timed from the moment each request goes out. The numbers flip and the bar fills when they change, and nothing moves while Claude works or you type.

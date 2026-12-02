@@ -73,8 +73,8 @@
     },
     "autoWashLevel": {
       "type": "string",
-      "title": "Auto-wash level",
-      "description": "The brief level auto-wash writes.",
+      "title": "Auto-wash: how detailed",
+      "description": "How detailed a brief auto-wash writes. Light: the goal, where things stand and the next step. Mid: adds decisions, constraints and pitfalls. Detailed: adds reasoning, history, test results and a checklist.",
       "options": [
         "light",
         "mid",

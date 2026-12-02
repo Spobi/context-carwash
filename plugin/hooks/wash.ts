@@ -60,9 +60,19 @@ export const KEEPS = [
   { id: 'questions', name: 'open questions', note: 'keep the open questions' },
 ] as const
 
-// The /wash arguments for a level and the keep chips picked.
-export function washArgs(level: CarwashLevel, keep: readonly string[]): string {
-  const notes = KEEPS.filter((k) => keep.includes(k.id)).map((k) => k.note)
+// How detailed a brief is, as the wash form offers it: the name /wash takes,
+// the name shown, and what that brief holds, in words that need no manual.
+export const DETAIL = [
+  { level: 'light', name: 'Light', holds: 'just the goal, where things stand and the next step' },
+  { level: 'mid', name: 'Mid', holds: 'goal, state, next step + decisions, constraints, pitfalls' },
+  { level: 'detailed', name: 'Detailed', holds: 'all of Mid + reasoning, history, test results, a checklist' },
+] as const
+
+// The /wash arguments: how detailed, then what to keep, the boxes ticked
+// first and then your own words.
+export function washArgs(level: CarwashLevel, keep: readonly string[], note = ''): string {
+  const own = note.replace(/\s+/g, ' ').trim()
+  const notes = [...KEEPS.filter((k) => keep.includes(k.id)).map((k) => k.note), ...(own ? [own] : [])]
   return notes.length ? `${level} ${notes.join('; ')}` : level
 }
 

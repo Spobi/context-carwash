@@ -19,6 +19,8 @@ const answer = (fields: object = {}) => ({ schema: 1, version: '0.3.0', washing:
 test('the /wash arguments: the level, then what to keep', () => {
   expect(washArgs('mid', [])).toBe('mid')
   expect(washArgs('detailed', ['paths', 'errors'])).toBe('detailed keep the exact error messages; keep the file paths and line numbers')
+  expect(washArgs('light', ['errors'], '  the API shape\n we agreed on ')).toBe('light keep the exact error messages; the API shape we agreed on')
+  expect(washArgs('mid', [], '   ')).toBe('mid')
   expect(washAsked('')).toEqual({ level: 'mid' })
   expect(washAsked('light keep the error')).toEqual({ level: 'light' })
   expect(washAsked('keep the error')).toEqual({ level: 'mid' })
@@ -65,26 +67,42 @@ async function session($: any, on: any) {
   return { state, runs, copied, beats, clock, ui, turnEnds }
 }
 
-test('/wash opens the choices; the second press runs the wash with them', async ($, on) => {
+test('the wash form: pick how detailed, tick what to keep, add your own words, then Wash now', async ($, on) => {
   const { runs, clock, ui } = await session($, on)
   await ui.press({ key: 'wash' })
-  const text = await textOf(ui)
-  expect(text).toMatch(/pick what to keep, then press \/wash again/)
-  expect(text).toMatch(/level   .*up to ~2\.5k tokens/)
+  const label = async (key: string) => (await ui.find({ key }))?.props.label
+  expect(await label('level-mid')).toBe('● Mid ~2.5k')
+  expect(await label('level-detailed')).toBe('○ Detailed ~8.4k')
+  expect(await textOf(ui)).toMatch(/goal, state, next step \+ decisions, constraints, pitfalls/)
   await ui.press({ key: 'level-detailed' })
   await ui.press({ key: 'keep-errors' })
-  expect(await textOf(ui)).toMatch(/up to ~8\.4k tokens/)
-  await ui.press({ key: 'wash' })
+  expect(await label('level-detailed')).toBe('● Detailed ~8.4k')
+  expect(await label('level-mid')).toBe('○ Mid ~2.5k')
+  expect(await label('keep-errors')).toBe('☑ exact errors')
+  expect(await label('keep-paths')).toBe('☐ file paths')
+  expect(await textOf(ui)).toMatch(/all of Mid \+ reasoning, history, test results, a checklist/)
+  await ui.input({ key: 'note', text: 'the API shape we agreed on', kind: 'change' })
+  expect(runs).toEqual([])
+  await ui.press({ key: 'wash-now' })
   await clock.advance(100)
-  expect(runs).toEqual(['wash detailed keep the exact error messages'])
+  expect(runs).toEqual(['wash detailed keep the exact error messages; the API shape we agreed on'])
   expect(await textOf(ui)).toMatch(/writing a detailed brief from the whole conversation, up to ~8\.4k tokens…/)
+  await ui.unmount()
+})
+
+test('Enter in the wash form\'s text field washes too', async ($, on) => {
+  const { runs, clock, ui } = await session($, on)
+  await ui.press({ key: 'wash' })
+  await ui.input({ key: 'note', text: 'keep the retry numbers' })
+  await clock.advance(100)
+  expect(runs).toEqual(['wash mid keep the retry numbers'])
   await ui.unmount()
 })
 
 test('one flow: the wash writes the brief, shows it, and offers the button to start fresh', async ($, on) => {
   const { state, runs, clock, ui, turnEnds } = await session($, on)
   await ui.press({ key: 'wash' })
-  await ui.press({ key: 'wash' })
+  await ui.press({ key: 'wash-now' })
   await clock.advance(100)
   state.bridge = answer({ briefWaiting: BRIEF })
   await turnEnds()
@@ -92,12 +110,16 @@ test('one flow: the wash writes the brief, shows it, and offers the button to st
   expect(text).toMatch(/Brief ready ✓ mid ~2\.1k · Retry logic for payment webhooks/)
   // The brief is open at once, every section.
   expect(text).toMatch(/ {4}- Objective: retry webhooks.* {4}- Next: push the branch.* {4}- Backoff doubles from 400ms/s)
+  // The buttons are above the brief and again below it.
   expect((await ui.find({ key: 'clear' }))?.props.label).toBe('Clear & start fresh')
+  expect((await ui.find({ key: 'clear-end' }))?.props.label).toBe('Clear & start fresh')
+  expect((await ui.find({ key: 'discard-end' }))?.props.label).toBe('Discard')
   // A section's name folds it away.
   await ui.press({ key: 'section-Core' })
   expect(await textOf(ui)).not.toMatch(/Objective/)
   expect(await textOf(ui)).toMatch(/2 lines/)
-  await ui.press({ key: 'clear' })
+  // The lower Clear & start fresh does the same as the upper one.
+  await ui.press({ key: 'clear-end' })
   await clock.advance(100)
   expect(runs).toEqual(['wash mid', 'clear'])
   await ui.unmount()
@@ -106,7 +128,7 @@ test('one flow: the wash writes the brief, shows it, and offers the button to st
 test('Later keeps the brief behind a /clear button, and View shows it again', async ($, on) => {
   const { state, runs, clock, ui, turnEnds } = await session($, on)
   await ui.press({ key: 'wash' })
-  await ui.press({ key: 'wash' })
+  await ui.press({ key: 'wash-now' })
   state.bridge = answer({ briefWaiting: BRIEF })
   await turnEnds()
   await ui.press({ key: 'later' })
@@ -122,7 +144,7 @@ test('Later keeps the brief behind a /clear button, and View shows it again', as
 test('Discard runs /wash discard for that brief and the rows go back', async ($, on) => {
   const { state, runs, clock, ui, turnEnds } = await session($, on)
   await ui.press({ key: 'wash' })
-  await ui.press({ key: 'wash' })
+  await ui.press({ key: 'wash-now' })
   state.bridge = answer({ briefWaiting: BRIEF })
   await turnEnds()
   await ui.press({ key: 'discard' })
@@ -176,7 +198,7 @@ test('without npm Carwash the button offers the install command', async ($, on) 
 test('while a brief is written the spinner says Washing, Rinsing, Drying; the closing line says Washed', async ($, on) => {
   const { clock, ui } = await session($, on)
   await ui.press({ key: 'wash' })
-  await ui.press({ key: 'wash' })
+  await ui.press({ key: 'wash-now' })
   await clock.advance(100)
   const spinner = async (mode: 'requesting' | 'responding' | 'thinking', word = 'Sauteing') => {
     const s = await $.ui.mount({ plugin: 'carwash', component: 'Spinner', surface: 'terminal', requestId: 'main', props: { word, message: null, suffix: '…', mode } })
