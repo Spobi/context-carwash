@@ -32,4 +32,8 @@ jobs:
       - run: npm install -g @anthropic-ai/claude-code
       - run: node scripts/sync-plugin.mjs --check
       - run: claude plugin validate plugin
-      - run: claude plugin test plugin
+      # Claude Code won't run plugin tests from inside a folder it hasn't been
+      # told to trust, and this checkout never is. From the runner's temp
+      # folder, with the plugin's full path, it runs them.
+      - run: claude plugin test "$GITHUB_WORKSPACE/plugin"
+        working-directory: ${{ runner.temp }}
