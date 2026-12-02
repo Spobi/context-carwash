@@ -18,7 +18,8 @@ function sandbox(settingsText) {
   // CARWASH_NO_UPDATE_CHECK keeps the installer offline; the check has its own tests.
   // CODEX_HOME points at a folder that is not there, so Codex is not detected
   // and the real one is never touched; the Codex tests make it.
-  const env = { ...process.env, CARWASH_HOME: join(root, 'carwash'), CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex'), CARWASH_NO_UPDATE_CHECK: '1' };
+  // CARWASH_NO_PLUGIN_OFFER keeps the real claude command out of it.
+  const env = { ...process.env, CARWASH_HOME: join(root, 'carwash'), CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex'), CARWASH_NO_UPDATE_CHECK: '1', CARWASH_NO_PLUGIN_OFFER: '1' };
   for (const key of ['COLUMNS', 'LINES', 'FORCE_HYPERLINK', 'TMUX', 'STY']) delete env[key];
   const file = join(env.CLAUDE_CONFIG_DIR, 'settings.json');
   mkdirSync(env.CLAUDE_CONFIG_DIR, { recursive: true });
@@ -438,13 +439,13 @@ test('command line: install asks first, and the installed status line runs', () 
   assert.equal(hooked.stdout + hooked.stderr, '');
 
   // Run the installed copy exactly as written in settings.
-  const payload = JSON.stringify({ context_window: { context_window_size: 200_000, used_percentage: 68 } });
+  const payload = JSON.stringify({ context_window: { context_window_size: 272_000, used_percentage: 50 } });
   const command = json(file).statusLine.command;
   const shown = posix
     ? spawnSync('/bin/sh', ['-c', command], { encoding: 'utf8', input: payload, env: { ...env, NO_COLOR: '1', TERM_PROGRAM: 'xterm' } })
     : spawnSync(process.execPath, [join(home, 'app', 'bin', 'carwash.mjs'), 'statusline'], { encoding: 'utf8', input: payload, env: { ...env, NO_COLOR: '1', TERM_PROGRAM: 'xterm' } });
   assert.equal(shown.status, 0, shown.stderr);
-  assert.equal(shown.stdout, 'session context ~136k  [██████████░░░░░]  /wash to compress & save context, then /clear keeps compressed context\n');
+  assert.equal(shown.stdout, 'session context ~136k  [████████░░░░░░░]  /wash to compress & save context, then /clear keeps compressed context\n');
 
   result = run('uninstall', '--yes');
   assert.equal(result.status, 0, result.stderr);

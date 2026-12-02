@@ -1,0 +1,14 @@
+{
+  "name": "context-carwash",
+  "owner": {
+    "name": "Spobi"
+  },
+  "description": "Context Carwash for Claude Code: the context meter, a live cache timer and /wash above the prompt.",
+  "plugins": [
+    {
+      "name": "carwash",
+      "source": "./plugin",
+      "description": "Context Carwash above the prompt: how much context you're using, a live cache timer, and /wash."
+    }
+  ]
+}

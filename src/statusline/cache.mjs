@@ -2,155 +2,26 @@ import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import { readJson, writePrivateJson } from '../files.mjs';
 import { cacheChecksPath } from '../paths.mjs';
 import { loadCacheNote, saveCacheNote } from '../wash/session.mjs';
+import { CHECK_GAP_MS, MORE, SAFETY_MS, requestTtl, resolveLines, sameModel, timeLeft } from './rules.mjs';
 
-// How long Claude's prompt cache for this conversation is likely to stay warm.
+export { CHECK_GAP_MS, SAFETY_MS, requestTtl };
+
+// How long Claude's prompt cache for this conversation is likely to stay warm,
+// read from the end of the session file. The rules themselves (lifetimes,
+// what a reply means, the safety margin) are in rules.mjs, shared with the
+// Claude Code plugin; this file reads the file and keeps the self-check.
 //
 // The cache's lifetime counts from when a request is sent, not from when its
-// reply ends, so a long reply eats into it. Claude Code writes an api-request
-// record to the session file as it sends each request, and each reply points
-// back to its request (requestRef). For older versions that write no such
-// records, the stand-in is the time of the entry the reply answers, which was
-// written just before the request went out.
-//
-// The rule throughout: never show the cache as warm when it might not be. An
-// unreadable file, a reply that cannot be tied to a send time, or a reply that
-// used no cache at all hides the timer rather than guessing.
+// reply ends, so a long reply eats into it. The rule throughout: never show
+// the cache as warm when it might not be. An unreadable file, a reply that
+// cannot be tied to a send time, or a reply that used no cache at all hides
+// the timer rather than guessing.
 
-// Taken off every lifetime, so the timer is never ahead of the real cache
-// between two redraws of the status line.
-export const SAFETY_MS = 10_000;
-
-// Two replies this far apart are compared: did the cache really survive the
-// pause? Closer ones are steps of one turn, which say nothing about the timer.
-export const CHECK_GAP_MS = 60_000;
-
-const TTL_MS = { '5m': 5 * 60_000, '1h': 60 * 60_000 };
 const FIRST_READ = 256 * 1024;
 export const MAX_READ = 8 * 1024 * 1024;
-const MORE = Symbol('read further back');
 const RECENT_MISSES = 5;
 
 const count = (v) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
-const time = (iso) => (typeof iso === 'string' ? Date.parse(iso) : NaN);
-const parse = (line) => {
-  try {
-    return JSON.parse(line);
-  } catch {
-    // a line still being written, or not JSON
-    return null;
-  }
-};
-
-// The shortest lifetime a request asked for, or null when it says nothing.
-// A breakpoint with no ttl gets the API's default, five minutes.
-export function requestTtl(cacheControl) {
-  if (!Array.isArray(cacheControl) || !cacheControl.length) return null;
-  let shortest = null;
-  for (const entry of cacheControl) {
-    const ttl = entry?.value?.ttl ?? '5m';
-    if (!TTL_MS[ttl]) return '5m';
-    if (!shortest || TTL_MS[ttl] < TTL_MS[shortest]) shortest = ttl;
-  }
-  return shortest;
-}
-
-// A real main-conversation reply: not a subagent's, and not an error Claude
-// Code wrote in place of one (those have no tokens).
-function asReply(d) {
-  if (d?.type !== 'assistant' || d.isSidechain === true || d.agentId || d.isApiErrorMessage) return null;
-  const message = d.message;
-  const usage = message?.usage;
-  if (!usage || typeof usage !== 'object' || message.model === '<synthetic>') return null;
-  const read = count(usage.cache_read_input_tokens);
-  const written = count(usage.cache_creation_input_tokens);
-  if (!read && !written && !count(usage.input_tokens)) return null;
-  const t = time(d.timestamp);
-  if (!Number.isFinite(t)) return null;
-  return {
-    t,
-    uuid: d.uuid,
-    parentUuid: d.parentUuid,
-    group: message.id ?? d.requestId ?? d.uuid,
-    requestRef: typeof d.requestRef === 'string' ? d.requestRef : null,
-    model: typeof message.model === 'string' ? message.model : null,
-    asked: d.promptCacheRequested,
-    read,
-    written,
-    wrote5m: count(usage.cache_creation?.ephemeral_5m_input_tokens) > 0,
-    wrote1h: count(usage.cache_creation?.ephemeral_1h_input_tokens) > 0,
-  };
-}
-
-// The lifetime this reply's cache got. Anything written for five minutes
-// makes it five minutes, whatever was asked for.
-function lifetime(reply, asked) {
-  if (reply.wrote5m) return '5m';
-  if (asked) return asked;
-  if (TTL_MS[reply.asked]) return reply.asked;
-  return reply.wrote1h ? '1h' : '5m';
-}
-
-// What the lines say, or MORE when the answer lies further back than they go.
-function resolve(lines, complete) {
-  const requests = new Map();
-  const firsts = new Map();
-  let reply = null;
-  let compactAt = -Infinity;
-  let sawRequests = false;
-  for (const line of lines) {
-    if (!line) continue;
-    const isRequest = /"type":"api-request"[,}]/.test(line);
-    const isReply = line.includes('"type":"assistant"');
-    const isCompact = line.includes('"compact_boundary"');
-    if (!isRequest && !isReply && !isCompact) continue;
-    const d = parse(line);
-    if (!d) continue;
-    if (d.type === 'api-request' && typeof d.id === 'string') {
-      sawRequests = true;
-      requests.set(d.id, { at: time(d.timestamp), model: d.params?.model, ttl: requestTtl(d.cacheControl) });
-    } else if (d.type === 'system' && d.subtype === 'compact_boundary') {
-      const t = time(d.timestamp);
-      if (Number.isFinite(t) && t > compactAt) compactAt = t;
-    } else {
-      const r = asReply(d);
-      if (!r) continue;
-      const first = firsts.get(r.group);
-      if (!first || r.t < first.t) firsts.set(r.group, r);
-      if (!reply || r.t >= reply.t) reply = r;
-    }
-  }
-  if (!reply) return complete ? null : MORE;
-
-  const cached = reply.read + reply.written;
-  // Caching is off (or this reply was too small to cache): nothing to time.
-  if (!cached) return null;
-  const base = { model: reply.model, cached, read: reply.read, compactAt: Number.isFinite(compactAt) ? compactAt : null };
-
-  const request = reply.requestRef ? requests.get(reply.requestRef) : null;
-  if (request && Number.isFinite(request.at)) {
-    const ttl = lifetime(reply, request.ttl);
-    return finish({ ...base, key: reply.requestRef, at: request.at, ttlMs: TTL_MS[ttl], model: typeof request.model === 'string' ? request.model : reply.model, method: 'requests' });
-  }
-  if (reply.requestRef && !complete) return MORE;
-  if (sawRequests && reply.requestRef) return null;
-
-  // Older Claude Code: the reply's first entry answers the entry written just
-  // before the request was sent, so that entry's time is never late.
-  const first = firsts.get(reply.group) ?? reply;
-  const needle = typeof first.parentUuid === 'string' ? `"uuid":"${first.parentUuid}"` : null;
-  if (!needle) return null;
-  const parentLine = lines.find((line) => line.includes(needle));
-  if (!parentLine) return complete ? null : MORE;
-  const at = time(parse(parentLine)?.timestamp);
-  if (!Number.isFinite(at) || at > first.t) return null;
-  return finish({ ...base, key: reply.group, at, ttlMs: TTL_MS[lifetime(reply, null)], method: 'replies' });
-}
-
-// A compaction after the reply replaced the conversation the cache held: the
-// next message writes a new, smaller one. Nothing to time until it does.
-function finish(found) {
-  return found.compactAt !== null && found.compactAt > found.at ? null : found;
-}
 
 function readTail(fd, size, bytes) {
   const start = Math.max(0, size - bytes);
@@ -185,7 +56,7 @@ export function readCache(file, { maxBytes = MAX_READ } = {}) {
     for (let bytes = Math.min(FIRST_READ, maxBytes); ; bytes *= 4) {
       const window = Math.min(bytes, maxBytes);
       const { lines, whole } = readTail(fd, size, window);
-      const found = resolve(lines, whole || window >= maxBytes);
+      const found = resolveLines(lines, whole || window >= maxBytes);
       if (found !== MORE) return found;
       if (whole || window >= maxBytes) return null;
     }
@@ -195,9 +66,6 @@ export function readCache(file, { maxBytes = MAX_READ } = {}) {
     closeSync(fd);
   }
 }
-
-// Model ids as Claude Code writes them, minus a context-size tag such as [1m].
-const sameModel = (a, b) => String(a).replace(/\[[^\]]*\]$/, '').toLowerCase() === String(b).replace(/\[[^\]]*\]$/, '').toLowerCase();
 
 export const timerOff = (env = process.env) => Boolean(env.CARWASH_NO_CACHE_TIMER) && env.CARWASH_NO_CACHE_TIMER !== '0';
 
@@ -263,11 +131,6 @@ export function cacheTimer(payload, { env = process.env, now = Date.now(), read 
     }
     saveCacheNote(env, sessionId, { file, size: stat.size, mtimeMs: stat.mtimeMs, found });
   }
-  if (!found || !Number.isFinite(found.at) || !Number.isFinite(found.ttlMs)) return null;
-
   // Each model has its own cache: after a switch the next message starts cold.
-  const current = payload?.model?.id;
-  if (typeof current === 'string' && current && found.model && !sameModel(current, found.model)) return { leftMs: 0, ttlMs: found.ttlMs };
-  const leftMs = Math.min(found.at + found.ttlMs - SAFETY_MS - now, found.ttlMs - SAFETY_MS);
-  return { leftMs, ttlMs: found.ttlMs };
+  return timeLeft(found, now, payload?.model?.id);
 }

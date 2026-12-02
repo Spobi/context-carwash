@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.0
+
+- The Carwash plugin for Claude Code (optional). Two rows above the prompt in the look of the status line: `Current Context ~84k  42%  [bar]  Cache Expiration 42m`, then `[ /wash ]` and what it does, with `More`. It works in the terminal, the desktop app and VS Code. The timer counts down live, in seconds in the last minute, timed from the moment each request goes out. The numbers flip and the bar fills when they change, and nothing moves while Claude works or you type.
+- Washing from the rows: the first press of `/wash` offers the level and what to keep, the second runs it. While it writes, Claude's spinner says Washing, Rinsing, Drying. Then the brief opens in full with `Clear & start fresh` above it, beside `Later` and `Discard`: one flow from `/wash` to the fresh session. The new session shows what carried over.
+- `More` shows what fills the context, when the cache is warm until, what the next message costs warm and once expired (at API prices, or as a multiple or tokens), and how the cache held this session. `/carwash` opens a panel with your totals and the settings.
+- Opt-in, off by default: one alert before the cache expires, and an auto-wash that writes the brief while you're away. Auto-wash asks you first, runs once per pause and never clears.
+- To add it: `claude plugin marketplace add Spobi/context-carwash && claude plugin install carwash@context-carwash`. `npx context-carwash install` offers it, `carwash doctor` shows when its rows were last up, and `npx context-carwash uninstall` lists it and removes it along with the rest. While its rows are up, the status line leaves out its own meter, and if the plugin stops, the meter comes back within 90 seconds.
+- The meter turns red and says `getting full` from 60% (it was 75%), the same in the status line, Codex and the plugin.
+- New for the plugin: `carwash bridge --json`. The install record now notes the Node Carwash runs with.
+
 ## 0.2.7
 
 - Cache timer. The status line shows how long Claude's cache of this conversation stays warm: `cache 42m`. Once it expires, the next message writes the whole conversation to the cache again, which on Opus 5.5 costs about 40 times as much as reading it. The timer stays plain until the last 10 minutes (2 on the five-minute cache), turns amber and then red, and the hint changes to `/wash now while it's still cheap`. Once it runs out it says `cache expired` in grey until your next message.

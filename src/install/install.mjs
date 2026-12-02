@@ -311,7 +311,9 @@ export function applyInstall(plan) {
 
   const tools = [...(plan.claude ? ['claude'] : []), ...(plan.codex ? ['codex'] : [])];
   const codex = plan.codex ? applyCodexInstall(plan.codex, home) : null;
-  const base = { version: packageVersion(), installedAt: record?.installedAt ?? new Date().toISOString() };
+  // `node` is the Node the hooks run with (null on Windows, which finds it on
+  // PATH), so the Claude Code plugin can run `carwash bridge` the same way.
+  const base = { version: packageVersion(), installedAt: record?.installedAt ?? new Date().toISOString(), node: plan.node ?? null };
   // Only the tools other than Claude Code are listed, so a Claude Code install
   // records exactly what it did before Codex support.
   const extra = { ...(tools.length === 1 && tools[0] === 'claude' ? {} : { tools }), ...(codex ? { codex } : {}) };

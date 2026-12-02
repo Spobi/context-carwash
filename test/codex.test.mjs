@@ -450,7 +450,7 @@ test('the ledger reads each delivery with its own tool, and stats name the right
 
 function machine({ claude = true, codex = true } = {}) {
   const root = mkdtempSync(join(tmpdir(), 'carwash-codex-install-'));
-  const env = { ...process.env, CARWASH_HOME: join(root, 'carwash'), CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex'), CARWASH_NO_UPDATE_CHECK: '1' };
+  const env = { ...process.env, CARWASH_HOME: join(root, 'carwash'), CLAUDE_CONFIG_DIR: join(root, 'claude'), CODEX_HOME: join(root, 'codex'), CARWASH_NO_UPDATE_CHECK: '1', CARWASH_NO_PLUGIN_OFFER: '1' };
   for (const key of ['COLUMNS', 'LINES', 'FORCE_HYPERLINK', 'TMUX', 'STY']) delete env[key];
   if (claude) mkdirSync(env.CLAUDE_CONFIG_DIR, { recursive: true });
   if (codex) mkdirSync(env.CODEX_HOME, { recursive: true });

@@ -30,10 +30,10 @@ Under the hood, it adds a status line, three hooks and one read-only permission 
 ## The Meter
 
 ```text
-session context ~136k  [██████████░░░░░]  cache 42m  /wash to compress & save context, then /clear
+session context ~84k  [██████░░░░░░░░░]  cache 42m  /wash to compress & save context, then /clear
 ```
 
-The number is roughly how many tokens your conversation is using (Claude Code's estimate). The bar shows how full the context window is and changes colour as it fills up. In a narrow window the text shortens to fit. It's just a meter, so it never does anything on its own.
+The number is roughly how many tokens your conversation is using (Claude Code's estimate). The bar shows how full the context window is and changes colour as it fills up. From 60% it turns red and says `getting full`. In a narrow window the text shortens to fit. It's just a meter, so it never does anything on its own.
 
 ### The cache timer
 
@@ -75,6 +75,29 @@ A few things worth knowing:
 - Bigger conversations get bigger briefs. `/wash help` shows the size limit for each level.
 - Closed the terminal before you got to `/clear`? Run `claude` in the same folder and your brief loads. If there's more than one waiting, it'll list them so you can pick with `/wash load <id>`.
 - Briefs expire after 48 hours. The text copy of the conversation is deleted after 7 days, or as soon as you discard the brief.
+
+## The plugin (optional)
+
+If you'd like the meter above the prompt instead, with a live timer and buttons, there's a Claude Code plugin. It works in the terminal, the desktop app and VS Code.
+
+```text
+Current Context ~84k  42%  [██████░░░░░░░░░]  Cache Expiration 42m
+Click → [ /wash ] to compress & save context, then /clear              [ More ]
+```
+
+```sh
+claude plugin marketplace add Spobi/context-carwash && claude plugin install carwash@context-carwash
+```
+
+In the desktop app: **+** → **Plugins** → **Add marketplace** `Spobi/context-carwash` → **Add plugin**. `npx context-carwash install` offers it too.
+
+- **The timer counts down live,** in seconds in the last minute, timed from the moment each request goes out. The numbers flip when they change, and nothing moves while Claude is working or you're typing.
+- **`/wash` takes two presses.** The first lets you pick the level and what to keep, the second writes the brief. Then the brief opens in full with a `Clear & start fresh` button above it, or keep it for `Later`.
+- **`More`** shows what fills the context, when the cache stays warm until, and what your next message costs warm and once it expires.
+- **`/carwash`** opens a panel with your totals and the settings: how much motion, how cost is shown, when to warn. There's an alert before the cache expires and an auto-wash for when you're away. Both are off unless you turn them on, and auto-wash never clears.
+- `Click →` shows wherever a click works. In Claude Code's default terminal view clicks don't reach the rows, so press ctrl+x tab, then `w`.
+
+It needs the npm install above for `/wash` (it runs the same `/wash`) and Claude Code 2.1.281 or later. While its rows are up, the status line leaves out its own meter, so nothing shows twice.
 
 ## Codex
 
@@ -132,7 +155,7 @@ Your briefs, stats, error logs, the cache timer's self-check counts and the text
 npx context-carwash uninstall
 ```
 
-This puts `settings.json` back exactly as it was. If you've edited the file since installing, it only removes Carwash's status line, hooks and permission and leaves your changes alone. Codex's `hooks.json` gets the same treatment. It also removes the `/wash` and `$wash` commands and deletes `~/.carwash`, including any waiting briefs, text copies and your stats.
+This puts `settings.json` back exactly as it was. If you added the plugin, it's listed and removed too. If you've edited the file since installing, it only removes Carwash's status line, hooks and permission and leaves your changes alone. Codex's `hooks.json` gets the same treatment. It also removes the `/wash` and `$wash` commands and deletes `~/.carwash`, including any waiting briefs, text copies and your stats.
 
 ## Platforms
 

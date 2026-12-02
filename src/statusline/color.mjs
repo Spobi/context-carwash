@@ -1,27 +1,8 @@
 // Meter colours. Display only: no colour or threshold triggers anything.
+import { colorAt } from './rules.mjs';
 
-// Percent used -> colour. Values between anchors are interpolated.
-const ANCHORS = [
-  [0, [0x17, 0x6b, 0x42]],
-  [45, [0xa9, 0xa9, 0x1d]],
-  [60, [0xd9, 0x79, 0x26]],
-  [75, [0xc4, 0x3d, 0x32]],
-  [90, [0x74, 0x1a, 0x22]],
-  [100, [0x74, 0x1a, 0x22]],
-];
-
-export function colorAt(pct) {
-  const p = Math.min(100, Math.max(0, Number.isFinite(pct) ? pct : 0));
-  for (let i = 1; i < ANCHORS.length; i++) {
-    const [hi, hiRgb] = ANCHORS[i];
-    if (p <= hi) {
-      const [lo, loRgb] = ANCHORS[i - 1];
-      const t = hi === lo ? 0 : (p - lo) / (hi - lo);
-      return loRgb.map((c, k) => Math.round(c + (hiRgb[k] - c) * t));
-    }
-  }
-  return ANCHORS[ANCHORS.length - 1][1];
-}
+// Percent used -> colour: the ramp lives in rules.mjs, shared with the plugin.
+export { colorAt };
 
 // 'truecolor' | '256' | 'none'
 export function colorDepth(env = process.env) {

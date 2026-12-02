@@ -166,6 +166,8 @@ export function welcomeMessage(tool = 'claude') {
 const WHATS_NEW = [
   ['0.2.4', (wash) => `Name what a brief must keep: ${wash} keep the exact error. It gets its own section and is never cut to save space.`],
   ['0.2.7', (wash, tool) => (tool === 'claude' ? "Cache timer: the status line shows how long Claude's cache of this conversation stays warm (cache 42m). Your first message after it expires costs much more, so wash before then." : null)],
+  ['0.3.0', () => 'The meter now turns red and says "getting full" from 60% of the context window, instead of 75%.'],
+  ['0.3.0', (wash, tool) => (tool === 'claude' ? 'New, optional: the Carwash plugin puts the meter, a live cache timer and buttons above the prompt, in the terminal, the desktop app and VS Code. To add it: claude plugin marketplace add Spobi/context-carwash && claude plugin install carwash@context-carwash' : null)],
 ];
 
 // Shown once, at the first quiet session after an update: what is new since

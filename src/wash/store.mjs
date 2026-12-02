@@ -45,6 +45,11 @@ export function readyRecords(env, now = Date.now()) {
   return readAll(pendingDir(env)).filter((record) => age(record, now) <= EXPIRY_MS);
 }
 
+// Delivered briefs still kept, newest first.
+export function consumedRecords(env) {
+  return readAll(consumedDir(env));
+}
+
 export function addRecord(env, fields, now = Date.now()) {
   let id;
   do {

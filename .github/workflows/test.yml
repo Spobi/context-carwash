@@ -19,3 +19,17 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+
+  # The Claude Code plugin: its manifest and module checked the way Claude
+  # Code loads them, and its own tests. Neither needs a signed-in account.
+  plugin:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: node scripts/sync-plugin.mjs --check
+      - run: claude plugin validate plugin
+      - run: claude plugin test plugin

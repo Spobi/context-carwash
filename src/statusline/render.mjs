@@ -1,62 +1,38 @@
 import { LEVELS } from '../levels.mjs';
 import { colorAt, colorDepth, paint } from './color.mjs';
+import { AMBER, FULL, FULL_AT, GREY, HINTS, NUDGES, RED, formatTokens, timerView, warnWindow } from './rules.mjs';
 import { availableColumns, clickModifier, supportsLinks, visibleWidth } from './terminal.mjs';
+
+export { formatTokens, warnWindow };
 
 const BAR_CELLS = 15;
 const GAP = '  ';
 
-// From this share of the window on, the meter puts the colour into words.
-// Like the colour, it is display only: nothing is triggered by it.
-const FULL_AT = 75;
-const FULL = 'getting full';
+// From FULL_AT (rules.mjs) on, the meter puts the colour into words. Like the
+// colour, it is display only: nothing is triggered by it.
 
 // What /wash does, said plainly. The levels and their caps are left to the
-// command menu and /wash help, which show them when someone is choosing. The
-// full form needs a wide window, the long one fits about half a Mac screen, and
-// the middle one keeps the /clear step in an 80-column window, the Terminal.app
-// default.
-const HINT_FULL = '/wash to compress & save context, then /clear keeps compressed context';
-const HINT_LONG = '/wash to compress & save context, then /clear';
-const HINT_MID = '/wash to compress, then /clear';
-const HINT_SHORT = '/wash to compress';
+// command menu and /wash help, which show them when someone is choosing.
+const [HINT_FULL, HINT_LONG, HINT_MID, HINT_SHORT] = HINTS.map((h) => `/wash ${h}`);
 
-// In the cache's last stretch the invitation says why now: a wash then reads
-// the conversation from the cache, and after it expires the next message
-// writes the whole conversation to the cache again.
-const NUDGE_LONG = "/wash now while it's still cheap";
-const NUDGE_SHORT = '/wash now';
+// In the cache's last stretch the invitation says why now.
+const [NUDGE_LONG, NUDGE_SHORT] = NUDGES.map((n) => `/wash ${n}`);
 const NUDGE_LINKED = "Wash now while it's still cheap";
 
-// The cache timer stays plain until its last stretch: the last 10 minutes of
-// the one-hour cache, the last 2 of the five-minute one. Amber for the first
-// half of that stretch, red for the second, grey once it has expired.
-const AMBER = [0xd9, 0x79, 0x26];
-const RED = [0xc4, 0x3d, 0x32];
-const GREY = [0x8a, 0x8a, 0x8a];
-export const warnWindow = (ttlMs) => (ttlMs >= 60 * 60_000 ? 10 * 60_000 : 2 * 60_000);
-
 // "cache 42m", rounded down, "cache <1m" in the last minute, "cache expired".
-// Returns { text, warning } or null when there is nothing to time.
+// It stays plain until its last stretch (rules.mjs): amber for the first half,
+// red for the second, grey once it has expired. Returns { text, warning } or
+// null when there is nothing to time.
 export function cacheSegment(cache, depth) {
-  if (!cache || !Number.isFinite(cache.leftMs) || !Number.isFinite(cache.ttlMs)) return null;
-  if (cache.leftMs <= 0) return { text: paint('cache expired', GREY, depth), warning: false };
-  const minutes = Math.floor(cache.leftMs / 60_000);
-  const label = minutes >= 1 ? `cache ${minutes}m` : 'cache <1m';
-  const stretch = warnWindow(cache.ttlMs);
-  if (cache.leftMs > stretch) return { text: label, warning: false };
-  return { text: paint(label, cache.leftMs > stretch / 2 ? AMBER : RED, depth), warning: true };
+  const view = timerView(cache);
+  if (!view) return null;
+  if (view.tone === 'expired') return { text: paint('cache expired', GREY, depth), warning: false };
+  const label = `cache ${view.text}`;
+  if (view.tone === 'plain') return { text: label, warning: false };
+  return { text: paint(label, view.tone === 'amber' ? AMBER : RED, depth), warning: true };
 }
 
 const finite = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
-
-// 850 -> "850", 1360 -> "1.4k", 136000 -> "136k", 1000000 -> "1M"
-export function formatTokens(n) {
-  const trim = (s) => s.replace(/\.0$/, '');
-  if (n < 999.5) return String(Math.round(n));
-  if (n < 99_950) return `${trim((n / 1000).toFixed(1))}k`;
-  if (n < 999_500) return `${Math.round(n / 1000)}k`;
-  return `${trim((n / 1_000_000).toFixed(1))}M`;
-}
 
 // Pull what the meter needs from Claude Code's status line payload. Any field
 // may be missing or null (they are null until the first response), so every

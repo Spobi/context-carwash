@@ -1,0 +1,21 @@
+{
+  "name": "carwash-spike",
+  "version": "0.0.1",
+  "description": "Phase 0 spike for the Carwash plugin: logs what the plugin API sees and tries each unknown once.",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "spikeFlag": {
+      "type": "boolean",
+      "title": "Spike flag",
+      "description": "A boolean field, to see whether the config menu takes one.",
+      "default": false
+    },
+    "spikeMotion": {
+      "type": "string",
+      "title": "Spike motion",
+      "description": "A string picker, the fallback for booleans.",
+      "options": ["lively", "subtle", "off"],
+      "default": "lively"
+    }
+  }
+}

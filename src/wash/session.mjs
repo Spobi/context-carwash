@@ -2,6 +2,7 @@ import { readFileSync, unlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import { privateDir, readJson, writeFileAtomic, writePrivateJson } from '../files.mjs';
 import { sessionsDir } from '../paths.mjs';
+import { HEARTBEAT_STALE_MS } from '../statusline/rules.mjs';
 
 // Small notes kept per session, so the status line and the hooks (separate,
 // short-lived processes) can tell each other things.
@@ -48,6 +49,20 @@ export function loadCacheNote(env, sessionId) {
   const file = note(env, sessionId, 'cache');
   const data = file && readJson(file);
   return data && typeof data === 'object' ? data : null;
+}
+
+// The Claude Code plugin's heartbeat: it rewrites <id>.band.json while its
+// rows are up in this session, saying which parts of the meter they show
+// ('meter' for the context and the cache timer, 'wash' for a brief being
+// written or waiting). The parts it names, while the heartbeat is fresh, or an
+// empty set. A stale or broken heartbeat names nothing, so the status line
+// shows everything again by itself.
+export function bandCovers(env, sessionId, now = Date.now()) {
+  const file = note(env, sessionId, 'band');
+  const data = file && readJson(file);
+  const at = data?.at;
+  if (!Number.isFinite(at) || now - at > HEARTBEAT_STALE_MS || at - now > HEARTBEAT_STALE_MS) return new Set();
+  return new Set(Array.isArray(data.covers) ? data.covers.filter((c) => typeof c === 'string') : []);
 }
 
 // A wash in progress: /wash was run and its reply has not been captured yet.

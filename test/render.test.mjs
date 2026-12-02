@@ -38,13 +38,14 @@ test('caps are 1%, 3% and 10% of used context', () => {
 
 test('gradient hits every anchor and interpolates between them', () => {
   assert.deepEqual(colorAt(0), [0x17, 0x6b, 0x42]);
-  assert.deepEqual(colorAt(45), [0xa9, 0xa9, 0x1d]);
-  assert.deepEqual(colorAt(60), [0xd9, 0x79, 0x26]);
-  assert.deepEqual(colorAt(75), [0xc4, 0x3d, 0x32]);
-  assert.deepEqual(colorAt(90), [0x74, 0x1a, 0x22]);
+  assert.deepEqual(colorAt(35), [0xa9, 0xa9, 0x1d]);
+  assert.deepEqual(colorAt(48), [0xd9, 0x79, 0x26]);
+  // Red where the meter starts saying "getting full".
+  assert.deepEqual(colorAt(60), [0xc4, 0x3d, 0x32]);
+  assert.deepEqual(colorAt(85), [0x74, 0x1a, 0x22]);
   assert.deepEqual(colorAt(100), [0x74, 0x1a, 0x22]);
   assert.deepEqual(colorAt(95), [0x74, 0x1a, 0x22]);
-  assert.deepEqual(colorAt(22.5), [96, 138, 48]);
+  assert.deepEqual(colorAt(22.5), [117, 147, 42]);
   assert.deepEqual(colorAt(-5), colorAt(0));
   assert.deepEqual(colorAt(250), colorAt(100));
   assert.deepEqual(colorAt(NaN), colorAt(0));
@@ -96,7 +97,7 @@ test('readUsage tolerates every missing or null field', () => {
 const HINT = '/wash to compress & save context, then /clear keeps compressed context';
 
 test('the reading is the tokens in use, then the bar and what /wash does', () => {
-  assert.equal(render(payload(68), { env: plain, columns: Infinity }).text, `session context ~136k  [██████████░░░░░]  ${HINT}`);
+  assert.equal(render(payload(50, 272_000), { env: plain, columns: Infinity }).text, `session context ~136k  [████████░░░░░░░]  ${HINT}`);
   assert.equal(render(payload(10), { env: plain, columns: Infinity }).text, `session context ~20k  [██░░░░░░░░░░░░░]  ${HINT}`);
   // The window size is never spelled out: the bar shows how much of it is used.
   assert.equal(render(payload(3.8, 1_000_000), { env: plain, columns: Infinity }).text, `session context ~38k  [█░░░░░░░░░░░░░░]  ${HINT}`);
@@ -113,7 +114,7 @@ test('no percentage is ever shown', () => {
   for (const env of [plain, apple, { TERM_PROGRAM: 'iTerm.app', NO_COLOR: '1' }]) {
     for (const state of states) {
       for (const columns of [Infinity, 120, 100, 80, 60, 40, 20, 9]) {
-        for (const input of [payload(68), payload(100), payload(null), {}]) {
+        for (const input of [payload(50, 272_000), payload(100), payload(null), {}]) {
           assert.doesNotMatch(render(input, { env, columns, state, links }).text, /%/);
         }
       }
@@ -123,7 +124,7 @@ test('no percentage is ever shown', () => {
 
 test('Terminal.app gets the same line as any other terminal while no links are offered', () => {
   for (const columns of [Infinity, 120, 80, 60]) {
-    assert.equal(render(payload(68), { env: apple, columns }).text, render(payload(68), { env: plain, columns }).text);
+    assert.equal(render(payload(50, 272_000), { env: apple, columns }).text, render(payload(50, 272_000), { env: plain, columns }).text);
   }
 });
 
@@ -134,17 +135,17 @@ test('unknown reading shows dashes and an empty bar', () => {
 });
 
 test('narrow widths drop detail in order and always fit', () => {
-  const at = (columns, env = apple) => render(payload(68), { env, columns });
-  assert.equal(at(112).text, `session context ~136k  [██████████░░░░░]  ${HINT}`);
+  const at = (columns, env = apple) => render(payload(50, 272_000), { env, columns });
+  assert.equal(at(112).text, `session context ~136k  [████████░░░░░░░]  ${HINT}`);
   // The invitation shortens first: the long form fits about half a Mac screen,
   // and the middle one is what an 80-column window shows.
-  assert.equal(at(111).text, 'session context ~136k  [██████████░░░░░]  /wash to compress & save context, then /clear');
-  assert.equal(at(87).text, 'session context ~136k  [██████████░░░░░]  /wash to compress & save context, then /clear');
-  assert.equal(at(86).text, 'session context ~136k  [██████████░░░░░]  /wash to compress, then /clear');
-  assert.equal(at(76).text, 'session context ~136k  [██████████░░░░░]  /wash to compress, then /clear');
-  assert.equal(at(72).text, 'session context ~136k  [██████████░░░░░]  /wash to compress, then /clear');
-  assert.equal(at(71).text, 'session context ~136k  [██████████░░░░░]  /wash to compress');
-  assert.equal(at(59).text, 'session context ~136k  [██████████░░░░░]  /wash to compress');
+  assert.equal(at(111).text, 'session context ~136k  [████████░░░░░░░]  /wash to compress & save context, then /clear');
+  assert.equal(at(87).text, 'session context ~136k  [████████░░░░░░░]  /wash to compress & save context, then /clear');
+  assert.equal(at(86).text, 'session context ~136k  [████████░░░░░░░]  /wash to compress, then /clear');
+  assert.equal(at(76).text, 'session context ~136k  [████████░░░░░░░]  /wash to compress, then /clear');
+  assert.equal(at(72).text, 'session context ~136k  [████████░░░░░░░]  /wash to compress, then /clear');
+  assert.equal(at(71).text, 'session context ~136k  [████████░░░░░░░]  /wash to compress');
+  assert.equal(at(59).text, 'session context ~136k  [████████░░░░░░░]  /wash to compress');
   // Then the bar, then everything but the count.
   assert.equal(at(58).text, 'session context ~136k  /wash to compress');
   assert.equal(at(40).text, 'session context ~136k  /wash to compress');
@@ -163,10 +164,10 @@ test('narrow widths drop detail in order and always fit', () => {
   }
 });
 
-test('from three quarters on, the meter says "getting full"', () => {
+test('from 60% on, the meter says "getting full"', () => {
   const line = (pct, options = {}) => render(payload(pct), { env: plain, columns: Infinity, ...options }).text;
-  assert.equal(line(74), `session context ~148k  [███████████░░░░]  ${HINT}`);
-  assert.equal(line(75), `session context ~150k  [███████████░░░░]  getting full · ${HINT}`);
+  assert.equal(line(59), `session context ~118k  [█████████░░░░░░]  ${HINT}`);
+  assert.equal(line(60), `session context ~120k  [█████████░░░░░░]  getting full · ${HINT}`);
   assert.equal(line(100), `session context ~200k  [███████████████]  getting full · ${HINT}`);
   // An unknown reading is never full.
   assert.doesNotMatch(render({}, { env: plain, columns: Infinity }).text, /getting full/);
@@ -178,12 +179,12 @@ test('from three quarters on, the meter says "getting full"', () => {
   assert.match(strip(line(90, { env: { TERM_PROGRAM: 'iTerm.app', NO_COLOR: '1' }, links, platform: 'darwin' })), /\]  getting full · Compress & New Session/);
 
   // The word outlasts the invitation and the bar.
-  const at = (columns) => render(payload(75), { env: plain, columns }).text;
-  assert.equal(at(80), 'session context ~150k  [███████████░░░░]  getting full · /wash to compress');
-  assert.equal(at(55), 'session context ~150k  getting full · /wash to compress');
-  assert.equal(at(54), 'session context ~150k  getting full');
-  assert.equal(at(35), 'session context ~150k  getting full');
-  assert.equal(at(34), 'session context ~150k');
+  const at = (columns) => render(payload(60), { env: plain, columns }).text;
+  assert.equal(at(80), 'session context ~120k  [█████████░░░░░░]  getting full · /wash to compress');
+  assert.equal(at(55), 'session context ~120k  getting full · /wash to compress');
+  assert.equal(at(54), 'session context ~120k  getting full');
+  assert.equal(at(35), 'session context ~120k  getting full');
+  assert.equal(at(34), 'session context ~120k');
 });
 
 test('bar fills in proportion and is coloured cell by cell', () => {
@@ -207,15 +208,15 @@ test('bar fills in proportion and is coloured cell by cell', () => {
 test('links wrap only the level names, and only where the terminal can click', () => {
   const links = { light: 'http://127.0.0.1:1/l', mid: 'http://127.0.0.1:1/m', detailed: 'http://127.0.0.1:1/d' };
   const iterm = { TERM_PROGRAM: 'iTerm.app', NO_COLOR: '1' };
-  const linked = render(payload(68), { env: iterm, columns: Infinity, links, platform: 'darwin' }).text;
-  assert.equal(strip(linked), 'session context ~136k  [██████████░░░░░]  Compress & New Session (⌘-click): light ≤1.4k · mid ≤4.1k · detailed ≤13.6k');
+  const linked = render(payload(50, 272_000), { env: iterm, columns: Infinity, links, platform: 'darwin' }).text;
+  assert.equal(strip(linked), 'session context ~136k  [████████░░░░░░░]  Compress & New Session (⌘-click): light ≤1.4k · mid ≤4.1k · detailed ≤13.6k');
   assert.deepEqual(
     [...linked.matchAll(/\x1b\]8;;([^\x07]+)\x07([^\x1b]+)\x1b\]8;;\x07/g)].map((m) => [m[1], m[2]]),
     [[links.light, 'light'], [links.mid, 'mid'], [links.detailed, 'detailed']],
   );
-  assert.match(render(payload(68), { env: iterm, columns: Infinity, links, platform: 'linux' }).text, /\(Ctrl-click\)/);
+  assert.match(render(payload(50, 272_000), { env: iterm, columns: Infinity, links, platform: 'linux' }).text, /\(Ctrl-click\)/);
   // Terminal.app never gets links, even when they are offered.
-  assert.doesNotMatch(render(payload(68), { env: apple, columns: Infinity, links }).text, /\x1b\]8/);
+  assert.doesNotMatch(render(payload(50, 272_000), { env: apple, columns: Infinity, links }).text, /\x1b\]8/);
 });
 
 test('link support detection', () => {

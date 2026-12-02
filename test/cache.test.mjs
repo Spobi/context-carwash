@@ -277,7 +277,7 @@ test('doctor says how the timer reads and how its checks went', () => {
 
 const plain = { TERM_PROGRAM: 'xterm', NO_COLOR: '1' };
 const colour = { TERM_PROGRAM: 'xterm', COLORTERM: 'truecolor' };
-const usage = { context_window: { context_window_size: 200_000, used_percentage: 68, current_usage: { input_tokens: 136_000 } } };
+const usage = { context_window: { context_window_size: 272_000, used_percentage: 50, current_usage: { input_tokens: 136_000 } } };
 const left = (minutes, ttlMs = HOUR) => ({ leftMs: minutes * MIN, ttlMs });
 const line = (cache, columns = Infinity, extra = {}) => render(usage, { env: plain, columns, cache, ...extra }).text;
 
@@ -310,11 +310,11 @@ test('plain until the last stretch, then amber, then red; grey once expired', ()
 });
 
 test('the timer sits between the bar and the invitation, which says why now in the last stretch', () => {
-  assert.equal(line(left(42)), 'session context ~136k  [██████████░░░░░]  cache 42m  /wash to compress & save context, then /clear keeps compressed context');
-  assert.equal(line(left(7)), "session context ~136k  [██████████░░░░░]  cache 7m  /wash now while it's still cheap");
-  assert.equal(line(left(0)), 'session context ~136k  [██████████░░░░░]  cache expired  /wash to compress & save context, then /clear keeps compressed context');
+  assert.equal(line(left(42)), 'session context ~136k  [████████░░░░░░░]  cache 42m  /wash to compress & save context, then /clear keeps compressed context');
+  assert.equal(line(left(7)), "session context ~136k  [████████░░░░░░░]  cache 7m  /wash now while it's still cheap");
+  assert.equal(line(left(0)), 'session context ~136k  [████████░░░░░░░]  cache expired  /wash to compress & save context, then /clear keeps compressed context');
   // Without a timer, the line is as before.
-  assert.equal(line(null), 'session context ~136k  [██████████░░░░░]  /wash to compress & save context, then /clear keeps compressed context');
+  assert.equal(line(null), 'session context ~136k  [████████░░░░░░░]  /wash to compress & save context, then /clear keeps compressed context');
   // While a brief is being written or waits for /clear, no timer.
   assert.doesNotMatch(line(left(7), Infinity, { state: { washing: 'mid' } }), /cache/);
   assert.doesNotMatch(line(left(7), Infinity, { state: { ready: { level: 'mid', tokens: 3100 } } }), /cache/);
@@ -322,13 +322,13 @@ test('the timer sits between the bar and the invitation, which says why now in t
 
 test('narrow windows shorten the invitation before the timer goes, and the timer goes before the bar', () => {
   // 80 columns, Terminal.app's default, leaves 76.
-  assert.equal(line(left(42), 76), 'session context ~136k  [██████████░░░░░]  cache 42m  /wash to compress');
-  assert.equal(line(left(7), 76), 'session context ~136k  [██████████░░░░░]  cache 7m  /wash now');
-  assert.equal(line(left(0), 76), 'session context ~136k  [██████████░░░░░]  cache expired  /wash to compress');
+  assert.equal(line(left(42), 76), 'session context ~136k  [████████░░░░░░░]  cache 42m  /wash to compress');
+  assert.equal(line(left(7), 76), 'session context ~136k  [████████░░░░░░░]  cache 7m  /wash now');
+  assert.equal(line(left(0), 76), 'session context ~136k  [████████░░░░░░░]  cache expired  /wash to compress');
   // About half a Mac screen.
-  assert.equal(line(left(42), 101), 'session context ~136k  [██████████░░░░░]  cache 42m  /wash to compress & save context, then /clear');
-  assert.equal(line(left(42), 59), 'session context ~136k  [██████████░░░░░]  /wash to compress');
-  assert.equal(line(left(7), 59), 'session context ~136k  [██████████░░░░░]  /wash to compress');
+  assert.equal(line(left(42), 101), 'session context ~136k  [████████░░░░░░░]  cache 42m  /wash to compress & save context, then /clear');
+  assert.equal(line(left(42), 59), 'session context ~136k  [████████░░░░░░░]  /wash to compress');
+  assert.equal(line(left(7), 59), 'session context ~136k  [████████░░░░░░░]  /wash to compress');
   assert.equal(line(left(42), 58), 'session context ~136k  /wash to compress');
   // The timer outlasts the words "getting full"; the bar's colour still says it.
   const full = { context_window: { context_window_size: 200_000, used_percentage: 80, current_usage: { input_tokens: 160_000 } } };
@@ -349,8 +349,8 @@ test('where links are offered, the timer and the nudge come too', () => {
   const links = { light: 'http://127.0.0.1:1/l', mid: 'http://127.0.0.1:1/m', detailed: 'http://127.0.0.1:1/d' };
   const strip = (s) => s.replace(/\x1b\][^\x07]*\x07|\x1b\[[0-9;]*m/g, '');
   const at = (cache) => strip(render(usage, { env: { TERM_PROGRAM: 'iTerm.app', NO_COLOR: '1' }, columns: Infinity, links, platform: 'darwin', cache }).text);
-  assert.equal(at(left(42)), 'session context ~136k  [██████████░░░░░]  cache 42m  Compress & New Session (⌘-click): light ≤1.4k · mid ≤4.1k · detailed ≤13.6k');
-  assert.equal(at(left(7)), "session context ~136k  [██████████░░░░░]  cache 7m  Wash now while it's still cheap (⌘-click): light ≤1.4k · mid ≤4.1k · detailed ≤13.6k");
+  assert.equal(at(left(42)), 'session context ~136k  [████████░░░░░░░]  cache 42m  Compress & New Session (⌘-click): light ≤1.4k · mid ≤4.1k · detailed ≤13.6k');
+  assert.equal(at(left(7)), "session context ~136k  [████████░░░░░░░]  cache 7m  Wash now while it's still cheap (⌘-click): light ≤1.4k · mid ≤4.1k · detailed ≤13.6k");
 });
 
 test('the status line shows the timer from the session file', async () => {
@@ -359,9 +359,9 @@ test('the status line shows the timer from the session file', async () => {
   const env = { ...process.env, ...plain, CARWASH_HOME: dir() };
   for (const key of ['COLUMNS', 'FORCE_HYPERLINK', 'CARWASH_NO_CACHE_TIMER']) delete env[key];
   const input = JSON.stringify({ ...payloadFor(file), ...usage });
-  assert.equal(await statusline({ input, env }), 'session context ~136k  [██████████░░░░░]  cache 42m  /wash to compress & save context, then /clear keeps compressed context');
-  assert.equal(await statusline({ input, env: { ...env, COLUMNS: '80' } }), 'session context ~136k  [██████████░░░░░]  cache 42m  /wash to compress');
-  assert.equal(await statusline({ input, env: { ...env, CARWASH_NO_CACHE_TIMER: '1' } }), 'session context ~136k  [██████████░░░░░]  /wash to compress & save context, then /clear keeps compressed context');
+  assert.equal(await statusline({ input, env }), 'session context ~136k  [████████░░░░░░░]  cache 42m  /wash to compress & save context, then /clear keeps compressed context');
+  assert.equal(await statusline({ input, env: { ...env, COLUMNS: '80' } }), 'session context ~136k  [████████░░░░░░░]  cache 42m  /wash to compress');
+  assert.equal(await statusline({ input, env: { ...env, CARWASH_NO_CACHE_TIMER: '1' } }), 'session context ~136k  [████████░░░░░░░]  /wash to compress & save context, then /clear keeps compressed context');
 });
 
 test('/wash help and the update notice explain the timer in Claude Code only', () => {

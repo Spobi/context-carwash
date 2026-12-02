@@ -1,0 +1,86 @@
+{
+  "name": "carwash",
+  "version": "0.2.7",
+  "description": "Context Carwash above the prompt: how much context you're using, a live cache timer, and /wash.",
+  "author": {
+    "name": "Spobi"
+  },
+  "homepage": "https://github.com/Spobi/context-carwash",
+  "license": "MIT",
+  "types": "./types/index.d.ts",
+  "userConfig": {
+    "motion": {
+      "type": "string",
+      "title": "Motion",
+      "description": "How the numbers move when they change: lively flips each digit, subtle settles in one quick step, off changes at once.",
+      "options": [
+        "lively",
+        "subtle",
+        "off"
+      ],
+      "default": "lively"
+    },
+    "cost": {
+      "type": "string",
+      "title": "Cost shown as",
+      "description": "How the More view shows what the next message costs: dollars at API prices, a multiple of the warm price, tokens, or not at all. Subscription plans don't pay per token.",
+      "options": [
+        "dollars",
+        "multiple",
+        "tokens",
+        "off"
+      ],
+      "default": "dollars"
+    },
+    "warnMinutes": {
+      "type": "number",
+      "title": "Warn before expiry (minutes)",
+      "description": "How early the one-hour cache timer turns amber, then red at half. The five-minute cache always uses 2.",
+      "min": 3,
+      "max": 30,
+      "default": 10
+    },
+    "nudge": {
+      "type": "boolean",
+      "title": "Nudge in the last stretch",
+      "description": "Says \"now while it's still cheap\" beside /wash when the cache is about to expire.",
+      "default": true
+    },
+    "alert": {
+      "type": "string",
+      "title": "Alert before expiry",
+      "description": "One alert per cache window, a few minutes before it expires, while nothing else is going on: off, a message in Claude Code, or a system notification (it follows your own notification settings).",
+      "options": [
+        "off",
+        "in-app",
+        "notification"
+      ],
+      "default": "off"
+    },
+    "alertMinutes": {
+      "type": "number",
+      "title": "Alert this many minutes before",
+      "description": "When the alert comes.",
+      "min": 1,
+      "max": 15,
+      "default": 5
+    },
+    "autoWash": {
+      "type": "boolean",
+      "title": "Auto-wash while you're away",
+      "description": "When you've been away 10 minutes or more and the one-hour cache has 3 minutes left, Carwash runs /wash for you, so the brief is written while it's still cheap. It never clears: you decide when to start fresh. Off by default, and it asks you once before it ever runs.",
+      "default": false
+    },
+    "autoWashLevel": {
+      "type": "string",
+      "title": "Auto-wash level",
+      "description": "The brief level auto-wash writes.",
+      "options": [
+        "light",
+        "mid",
+        "detailed"
+      ],
+      "default": "mid"
+    }
+  }
+}

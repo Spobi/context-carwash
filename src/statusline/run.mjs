@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { packageVersion } from '../install/install.mjs';
 import { statusNotice } from '../install/notice.mjs';
 import { installRecordPath } from '../paths.mjs';
+import { bandCovers } from '../wash/session.mjs';
 import { cacheTimer } from './cache.mjs';
 import { render } from './render.mjs';
 import { washState } from './state.mjs';
@@ -145,6 +146,17 @@ export async function statusline({ input, env = process.env, platform = process.
     } catch {
       // Without it the meter still renders, minus any word about a brief.
     }
+    // The plugin's rows above the prompt show the meter in this session: step
+    // aside, so nothing shows twice. The user's own status line and any news
+    // stay. A wash in progress or a waiting brief stays here until the rows
+    // say they show that too.
+    let covers = new Set();
+    try {
+      covers = bandCovers(env, payload?.session_id);
+    } catch {
+      // no heartbeat: show the meter
+    }
+    if (covers.has('meter') && (!state || covers.has('wash'))) return withNotice((theirs ?? '').replace(/\s+$/, ''), env);
     // The timer goes beside an invitation to wash. While a brief is being
     // written or waits for /clear, a fresh start is coming anyway.
     let cache = null;

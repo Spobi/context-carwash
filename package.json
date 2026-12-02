@@ -26,7 +26,8 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "test": "node --test"
+    "test": "node --test",
+    "version": "node scripts/sync-plugin.mjs --version && git add plugin/.claude-plugin/plugin.json plugin/hooks/shared/rules.mjs"
   },
   "engines": {
     "node": ">=18"

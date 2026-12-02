@@ -22,9 +22,9 @@ function testEnv(extra = {}) {
 const plain = testEnv();
 const input = JSON.stringify({
   session_id: 'abc',
-  context_window: { context_window_size: 200_000, used_percentage: 68, current_usage: { input_tokens: 136_000 } },
+  context_window: { context_window_size: 272_000, used_percentage: 50, current_usage: { input_tokens: 136_000 } },
 });
-const OURS = 'session context ~136k  [██████████░░░░░]  /wash to compress & save context, then /clear keeps compressed context';
+const OURS = 'session context ~136k  [████████░░░░░░░]  /wash to compress & save context, then /clear keeps compressed context';
 
 // A Carwash home whose install record says the user had this status line.
 function homeWrapping(command) {
@@ -61,7 +61,7 @@ test('the wrapped status line receives the same stdin and keeps its place', asyn
       console.log('theirs:' + p.session_id + ':' + p.context_window.used_percentage);
     });`);
   const env = { ...plain, CARWASH_HOME: homeWrapping(theirs) };
-  assert.equal(await statusline({ input, env }), `theirs:abc:68 │ ${OURS}`);
+  assert.equal(await statusline({ input, env }), `theirs:abc:50 │ ${OURS}`);
 });
 
 test('a wrapped status line that fails, prints nothing or hangs does not break the meter', async () => {
@@ -82,7 +82,7 @@ test('compose puts the meter beside a short line and below a long or crowded one
   // Colour codes in their output do not count towards its width.
   assert.equal(compose('\x1b[32mmain ✓\x1b[0m\n', p, options), `\x1b[32mmain ✓\x1b[0m │ ${OURS}`);
   // Less room beside theirs: the meter gives up detail before it gives up the line.
-  assert.equal(compose('x'.repeat(50), p, options), `${'x'.repeat(50)} │ session context ~136k  [██████████░░░░░]  /wash to compress, then /clear`);
+  assert.equal(compose('x'.repeat(50), p, options), `${'x'.repeat(50)} │ session context ~136k  [████████░░░░░░░]  /wash to compress, then /clear`);
   // Not enough room left for the bar: the meter moves to its own line.
   const long = 'x'.repeat(80);
   assert.equal(compose(long, p, options), `${long}\n${OURS}`);
@@ -110,7 +110,7 @@ test('the carwash statusline command works end to end', () => {
   const home = homeWrapping();
   let result = run(input, { CARWASH_HOME: home, COLUMNS: '80' });
   assert.equal(result.status, 0);
-  assert.equal(result.stdout, 'session context ~136k  [██████████░░░░░]  /wash to compress, then /clear\n');
+  assert.equal(result.stdout, 'session context ~136k  [████████░░░░░░░]  /wash to compress, then /clear\n');
   assert.equal(result.stderr, '');
 
   result = run('garbage', { CARWASH_HOME: home });
@@ -123,4 +123,37 @@ test('the carwash statusline command works end to end', () => {
   result = run(input, { CARWASH_HOME: home });
   assert.equal(result.status, 0);
   assert.equal(result.stdout, OURS + '\n');
+});
+
+// The Claude Code plugin's heartbeat for session abc.
+function heartbeat(home, data) {
+  mkdirSync(join(home, 'sessions'), { recursive: true });
+  writeFileSync(join(home, 'sessions', 'abc.band.json'), JSON.stringify(data));
+}
+
+test('while the plugin rows show the meter, the status line steps aside', async () => {
+  const home = homeWrapping();
+  const env = { ...plain, CARWASH_HOME: home };
+  heartbeat(home, { at: Date.now() - 5000, covers: ['meter'] });
+  assert.equal(await statusline({ input, env }), '');
+  // The user's own status line stays.
+  const wrapped = homeWrapping(script('console.log("theirs")'));
+  heartbeat(wrapped, { at: Date.now(), covers: ['meter'] });
+  assert.equal(await statusline({ input, env: { ...plain, CARWASH_HOME: wrapped } }), 'theirs');
+});
+
+test("a stale, broken or other session's heartbeat brings the meter back", async () => {
+  const home = homeWrapping();
+  const env = { ...plain, CARWASH_HOME: home };
+  heartbeat(home, { at: Date.now() - 91_000, covers: ['meter'] });
+  assert.equal(await statusline({ input, env }), OURS);
+  heartbeat(home, { at: Date.now(), covers: 'meter' });
+  assert.equal(await statusline({ input, env }), OURS);
+  heartbeat(home, { at: Date.now() + 600_000, covers: ['meter'] });
+  assert.equal(await statusline({ input, env }), OURS);
+  writeFileSync(join(home, 'sessions', 'abc.band.json'), '{not json');
+  assert.equal(await statusline({ input, env }), OURS);
+  heartbeat(home, { at: Date.now(), covers: ['meter'] });
+  const other = JSON.stringify({ ...JSON.parse(input), session_id: 'xyz' });
+  assert.equal(await statusline({ input: other, env }), OURS);
 });

@@ -6,6 +6,7 @@ import { readJson } from '../files.mjs';
 import { errorLogPath, errorsSeenPath, installRecordPath, settingsPath, skillDir } from '../paths.mjs';
 import { refreshLedger, totals } from '../stats/ledger.mjs';
 import { readChecks, timerOff } from '../statusline/cache.mjs';
+import { pluginRow } from './plugin.mjs';
 import { formatTokens } from '../statusline/render.mjs';
 import { readyRecords } from '../wash/store.mjs';
 import { codexDetected, codexHooksCheck, codexSkillInstalled } from './codex.mjs';
@@ -162,6 +163,7 @@ export function doctorReport({ env = process.env, now = Date.now(), running, new
       } else {
         out.push(row('Status line', yes(check.statusLine)));
         out.push(row('Cache timer', cacheTimerRow(env, check.timerOff)));
+        out.push(row('Plugin', pluginRow(env, now)));
         out.push(row('Hooks', HOOK_EVENTS.map((event) => `${event} ${yes(check.hooks[event])}`).join(' · ')));
         out.push(row('Session search', check.recall ? 'ok' : `MISSING: Claude will ask before searching an old session · to fix: ${UPDATE_COMMAND}`));
         nodes.push(...check.nodes);

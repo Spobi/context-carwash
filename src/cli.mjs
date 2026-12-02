@@ -11,6 +11,8 @@ import { FORM, describeShare, sendShare, shareId, sharePayload, shareReady, stat
 import { render } from './statusline/render.mjs';
 import { statusline } from './statusline/run.mjs';
 import { runHook } from './wash/hooks.mjs';
+import { bridge } from './bridge.mjs';
+import { PLUGIN_ID, PLUGIN_INSTALL_LINE, claudeRun, claudeTakesPlugin, installPlugin, pluginInstalled, uninstallPlugin } from './install/plugin.mjs';
 
 const HELP = `Context Carwash: a quiet context meter and a deliberate fresh start for Claude Code and Codex.
 
@@ -113,11 +115,52 @@ function installedMessage(plan, env) {
   return ['Installed.', `  Claude Code: start a new session to get the meter and /wash.${welcome}`, `  Codex: start a new session and ${codex}`].join('\n');
 }
 
-export async function main(argv, { env = process.env, stdin = process.stdin, stdout = process.stdout, stderr = process.stderr, latest = latestVersion, handOff = runRelease, form = FORM, share = sendShare, notice = fetchNotice, claude = claudeVersion, codex = codexVersion, check = startCheck } = {}) {
+const safely = (fn) => {
+  try {
+    return fn();
+  } catch {
+    return null;
+  }
+};
+
+// After an install, offer the plugin once: asked, never assumed. A --yes
+// install (scripts, CI) only says how to add it.
+async function offerPlugin(plan, { env, yes, stdin, stdout, claude, runClaude }) {
+  if (!plan.claude || env.CARWASH_NO_PLUGIN_OFFER) return;
+  let version = null;
+  try {
+    version = claude({ env });
+  } catch {
+    return;
+  }
+  if (!claudeTakesPlugin(version)) return;
+  const run = (args) => runClaude(args, { env });
+  if (pluginInstalled(run)) return;
+  const what = 'The Carwash plugin adds the meter, a live cache timer and buttons above the prompt, in the terminal, the desktop app and VS Code.';
+  if (yes || !stdin.isTTY) {
+    stdout.write(`\nOptional: ${what} To add it: ${PLUGIN_INSTALL_LINE}\n`);
+    return;
+  }
+  stdout.write(`\n${what}\n`);
+  if (!(await confirm('Add the plugin too?', { yes: false, stdin, stdout }))) {
+    stdout.write(`Not added. Any time later: ${PLUGIN_INSTALL_LINE}\n`);
+    return;
+  }
+  stdout.write(installPlugin(run) ? 'Plugin added. Start a new Claude Code session to see it.\n' : `Could not add the plugin. Try: ${PLUGIN_INSTALL_LINE}\n`);
+}
+
+export async function main(argv, { env = process.env, stdin = process.stdin, stdout = process.stdout, stderr = process.stderr, latest = latestVersion, handOff = runRelease, form = FORM, share = sendShare, notice = fetchNotice, claude = claudeVersion, codex = codexVersion, check = startCheck, runClaude = claudeRun } = {}) {
   const [command, ...rest] = argv;
   const yes = rest.includes('--yes') || rest.includes('-y');
   try {
     switch (command) {
+      case 'bridge': {
+        // For the Claude Code plugin: one line of JSON, never an error.
+        const at = rest.indexOf('--session');
+        const sessionId = at >= 0 ? rest[at + 1] : null;
+        stdout.write(`${JSON.stringify(bridge({ env, sessionId, withStats: rest.includes('--stats') }))}\n`);
+        return 0;
+      }
       case 'statusline':
         stdout.write((await statusline({ input: await readAll(stdin), env })) + '\n');
         return 0;
@@ -157,16 +200,22 @@ export async function main(argv, { env = process.env, stdin = process.stdin, std
         // Errors from before this install are not news.
         markErrorsSeen(env);
         stdout.write(`${installedMessage(plan, env)}\n`);
+        await offerPlugin(plan, { env, yes, stdin, stdout, claude, runClaude });
         return 0;
       }
       case 'uninstall': {
         const plan = planUninstall({ env });
-        stdout.write(describeUninstall(plan) + '\n\n');
+        // The plugin goes too, and is listed before anything is asked.
+        const run = (args) => runClaude(args, { env });
+        const withPlugin = !env.CARWASH_NO_PLUGIN_OFFER && claudeTakesPlugin(safely(() => claude({ env }))) && pluginInstalled(run);
+        const plugin = withPlugin ? `\n  - the Carwash plugin in Claude Code (${PLUGIN_ID}) and its marketplace entry` : '';
+        stdout.write(describeUninstall(plan) + plugin + '\n\n');
         if (!(await confirm('Proceed?', { yes, stdin, stdout }))) {
           stdout.write('Nothing was changed.\n');
           return 1;
         }
         applyUninstall(plan);
+        if (withPlugin && !uninstallPlugin(run)) stdout.write(`Could not remove the plugin. To remove it yourself: claude plugin uninstall ${PLUGIN_ID}\n`);
         stdout.write('Uninstalled.\n');
         return 0;
       }
