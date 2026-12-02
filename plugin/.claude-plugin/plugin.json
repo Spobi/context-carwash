@@ -1,6 +1,6 @@
 {
   "name": "carwash",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Context Carwash above the prompt: how much context you're using, a live cache timer, and /wash.",
   "author": {
     "name": "Spobi"
