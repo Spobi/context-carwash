@@ -80,6 +80,8 @@ A few things worth knowing:
 
 If you'd like the meter above the prompt instead, with a live timer and buttons, there's a Claude Code plugin. It works in the terminal, the desktop app and VS Code.
 
+![The plugin's rows above the prompt: /wash opens a form to pick how detailed the brief is and what it must keep, Wash now writes it, the brief shows with its buttons above and below, and Clear & start fresh opens a new session that carries it over](docs/plugin.gif)
+
 ```text
 Current Context ~84k  42%  [██████░░░░░░░░░]  Cache Expiration 42m
 Click → [ /wash ] to compress & save context, then /clear              [ More ]
